@@ -7,6 +7,9 @@ Thumbs.db
 .vscode/
 *.swp
 *.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
 
 # Signing keys. Losing the upload keystore means Play will not accept updates.
 *.jks
@@ -27,8 +30,11 @@ google-services.json
 
 # Android build output
 .gradle/
+.kotlin/
 build/
 **/build/
+*.log
+*.hprof
 .cxx/
 .externalNativeBuild/
 captures/
