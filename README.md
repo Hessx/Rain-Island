@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Rain-island
 
 Source repository: [github.com/Hessx/Rain-Island](https://github.com/Hessx/Rain-Island)
