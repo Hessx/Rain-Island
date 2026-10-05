@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -118,7 +120,7 @@ fun HomeScreen(model: LauncherViewModel) {
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing),
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             Clock(Modifier.padding(horizontal = 28.dp, vertical = 28.dp))
             Spacer(Modifier.weight(1f))
@@ -149,7 +151,7 @@ fun HomeScreen(model: LauncherViewModel) {
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(bottom = 8.dp),
         )
     }
