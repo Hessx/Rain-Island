@@ -6,18 +6,42 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+*.iml
 
-# Dependencies and build output
+# Signing keys. Losing the upload keystore means Play will not accept updates.
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+signing.properties
+
+# Passwords, API keys, and machine-local SDK paths
+.env
+.env.*
+!.env.example
+local.properties
+secrets.properties
+google-services.json
+**/google-services.json
+
+# Android build output
+.gradle/
+build/
+**/build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.ap_
+output-metadata.json
+
+# Other local environments
 node_modules/
 dist/
-build/
 .next/
 __pycache__/
 *.pyc
 .venv/
 venv/
-
-# Environment and secrets
-.env
-.env.*
-!.env.example

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rain-island</string>
+    <string name="search_hint">Search apps</string>
+    <string name="loading_apps">Reading your apps…</string>
+    <string name="no_matches">No apps match that search.</string>
+    <string name="dock_hint">Long-press an app in the drawer to pin it here.</string>
+    <string name="pinned">Pinned to the dock</string>
+    <string name="unpinned">Removed from the dock</string>
+    <string name="dock_full">The dock holds 5 apps. Unpin one first.</string>
+    <string name="could_not_open">Couldn\'t open that app.</string>
+</resources>

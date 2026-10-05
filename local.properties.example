@@ -1,0 +1,13 @@
+# Android Studio writes sdk.dir into local.properties on your machine.
+# That file is gitignored. Do not commit it.
+#
+# sdk.dir=/path/to/Android/sdk
+#
+# When you create the Play upload key, keep the keystore outside this
+# repository and put the passwords here, in local.properties, not in git.
+# Losing that keystore means you cannot ship updates to the same Play listing.
+#
+# RELEASE_STORE_FILE=/secure/path/rain-island-upload.jks
+# RELEASE_STORE_PASSWORD=
+# RELEASE_KEY_ALIAS=
+# RELEASE_KEY_PASSWORD=
