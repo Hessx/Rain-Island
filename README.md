@@ -1,33 +1,71 @@
 # Rain-island
 
-Rain-island is an open source Android home screen for a Galaxy S26 Ultra. It replaces the fixed Google search bar with its own search, and it opens the apps installed on the phone. A later phase will add an island near the camera cutout. That part is not built yet.
+Rain-island is an open source Android home screen for a Galaxy S26 Ultra. It is a daily-use stand-in for One UI Home: your own search bar, the apps installed on the phone, and a dock you pin yourself. The phone stays unrooted and the bootloader stays locked.
 
-The phone does not need root, and the bootloader stays locked.
+This build is version 0.1.0, the first launcher slice. Phase 2, an island near the camera cutout, is not in the app yet.
 
-## Run it on the phone
+## What you can do
 
-1. Install Android Studio (current stable, with Android Gradle Plugin 9.4).
-2. Open this folder and let Gradle sync. Studio writes `local.properties` with your SDK path. That file stays on your machine.
-3. On the Galaxy S26 Ultra, turn on Developer options and USB debugging.
-4. Plug the phone in, pick the `app` run configuration, and press Run.
-5. Rain-island opens like a normal app. Swipe up for every app. Double-tap the wallpaper, or tap **Search apps**, to type a name. Long-press an app to pin it to the dock.
-6. To use it as the home screen: Settings → Apps → Default apps → Home app → **Rain-island**.
-7. To go back to One UI Home, open the notification shade, go to Settings, and choose One UI Home again.
+- Swipe up on the wallpaper to open the app drawer. The keyboard stays closed so you can browse.
+- Double-tap the wallpaper, or tap **Search apps**, to open the drawer with the cursor in the field.
+- Type any part of an app name. Capitals do not matter, and the grid updates as you type.
+- Long-press an app to pin it on the dock. Long-press it again to remove it. The dock holds five apps.
+- Drag the handle at the top of the drawer downward, or press Back, to return to the clock.
 
-## Secrets stay out of git
+The window is transparent, so the wallpaper already set on the phone shows through. A dark fade at the top and bottom keeps the clock and the search bar readable.
 
-Never commit a signing keystore, a password, or an API key. `local.properties` and `*.jks` are already in `.gitignore`.
+## Run it on your phone
 
-The upload key for Play has to stay in your control. If that file is lost, Play will not accept updates for this listing. See `local.properties.example` for the names of the fields, and keep the real keystore outside this repository.
+You need Android Studio (a stable release that supports Android Gradle Plugin 9.4) and a phone on Android 14 or newer. The daily device for this project is a Galaxy S26 Ultra.
 
-## Samsung's assets stay out too
+1. On the phone, open **Settings → About phone → Software information** and tap **Build number** seven times. Then open **Settings → Developer options** and turn on **USB debugging**.
+2. In Android Studio, choose **File → Open** and select this folder. Wait until Gradle sync finishes. Studio writes `local.properties` with your SDK path. That file stays on your machine.
+3. Plug in the phone and accept the USB debugging prompt. Select the `app` configuration and press **Run**.
+4. Rain-island installs and opens like any other app. Leave it from Recents, or open another app from the drawer.
+5. Make it the home screen: **Settings → Apps → Default apps → Home app → Rain-island**. The first time you press Home, the phone may ask you to choose.
+6. To go back to One UI Home, pull down the notification shade, open **Settings**, and choose **One UI Home** as the home app again.
 
-Do not add Samsung icons, wallpapers, or fonts. The home screen uses the wallpaper already set on the phone. App icons come from the apps themselves. Rain-island's own icon is drawn in this repo.
+You can also build the debug APK from this folder:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The search and dock rules have unit tests:
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+## Layout of the repo
+
+| Path | What it is |
+| --- | --- |
+| `app/` | The launcher |
+| `MASTER_PROMPT.md` | The project brief |
+| `HOW_IT_WORKS.md` | What each step does, which files it touches, and why |
+| `local.properties.example` | Names for a future Play signing setup. Real passwords stay out of git |
+
+## Secrets
+
+Never commit a signing keystore, a password, or an API key. Losing the Play upload keystore means Play will not accept updates for this listing. Keep that file outside the repository.
+
+`.gitignore` already includes:
+
+- `*.jks`
+- `*.keystore`
+- `keystore.properties`
+- `google-services.json`
+- `.env`
+
+`local.properties` is ignored as well.
+
+## Artwork
+
+Samsung's icons, wallpapers, and fonts stay out of this repo. Those are theirs. Rain-island's own icon is the rain-and-island mark in `app/src/main/res/drawable/ic_launcher_foreground.xml`. App icons in the grid come from the installed apps. The wallpaper is the one already on the phone.
 
 ## License
 
 [MIT License](LICENSE) © 2026 Vitor Hesse
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). The project brief is [MASTER_PROMPT.md](MASTER_PROMPT.md). What each step does, and why, is in [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
+Contributing notes are in [CONTRIBUTING.md](CONTRIBUTING.md).
