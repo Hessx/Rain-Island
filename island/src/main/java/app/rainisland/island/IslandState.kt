@@ -49,6 +49,8 @@ data class IslandEvent(
 data class IslandUi(
     val shape: Shape = Shape.Rest,
     val current: IslandEvent? = null,
+    /** True while the pill travels from the middle of the screen onto the camera. */
+    val arriving: Boolean = false,
 )
 
 /** Shared state between the services, the island and the app's screens. */
@@ -63,8 +65,10 @@ object IslandState {
     fun setOverlayConnected(on: Boolean) = _status.update { it.copy(overlayConnected = on) }
     fun noteSeen(n: SeenNotification) = _status.update { it.copy(lastSeen = n) }
 
+    fun setArriving(on: Boolean) = _island.update { it.copy(arriving = on) }
+
     /** A new event arrives: the pill grows to its compact shape. */
-    fun show(event: IslandEvent) = _island.update { IslandUi(Shape.Compact, event) }
+    fun show(event: IslandEvent) = _island.update { it.copy(shape = Shape.Compact, current = event) }
 
     /** Tap on the pill. */
     fun toggleExpanded() = _island.update { ui ->
@@ -81,5 +85,5 @@ object IslandState {
     }
 
     /** Long-press, or the event ended. */
-    fun dismiss() = _island.update { IslandUi() }
+    fun dismiss() = _island.update { it.copy(shape = Shape.Rest, current = null) }
 }

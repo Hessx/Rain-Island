@@ -25,6 +25,16 @@ object MotionTokens {
      */
     const val CompactHoldMs = 4_000L
 
+    /**
+     * The entrance: when the overlay turns on, the pill travels from the middle
+     * of the screen onto the camera. It's the island's one showpiece moment, so
+     * it uses ease.expo over 900 ms, the brand's timing for big reveals.
+     */
+    const val EntranceMs = 900L
+
+    /** ease.expo (expo.out): fast start, long settle. Used for the entrance. */
+    val Expo = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)
+
     /** ease.settle, back.out(1.1): weight, barely any overshoot. Used for shape changes. */
     val Settle = CubicBezierEasing(0.34f, 1.18f, 0.64f, 1f)
 

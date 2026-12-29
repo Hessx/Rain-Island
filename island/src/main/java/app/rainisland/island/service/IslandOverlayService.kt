@@ -1,11 +1,15 @@
 package app.rainisland.island.service
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -17,6 +21,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.rainisland.island.IslandState
+import app.rainisland.island.motion.MotionTokens
 import app.rainisland.island.ui.IslandSize
 import app.rainisland.island.ui.RainIsland
 import kotlin.math.roundToInt
@@ -38,6 +43,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
 
     private lateinit var windowManager: WindowManager
     private var islandView: ComposeView? = null
+    private var entrance: ValueAnimator? = null
 
     // The window is only as big as the pill (plus its touch margin), so touches
     // anywhere else go straight to the app underneath.
@@ -70,16 +76,53 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
             setViewTreeSavedStateRegistryOwner(this@IslandOverlayService)
             setContent { RainIsland() }
         }
+        val cameraY = params.y
+        val animate = ValueAnimator.areAnimatorsEnabled()
+        if (animate) params.y = middleOfScreenY()
         windowManager.addView(view, params)
         islandView = view
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         IslandState.setOverlayConnected(true)
+        if (animate) travelTo(cameraY)
+    }
+
+    /**
+     * The entrance: the pill appears in the middle of the screen, travels up,
+     * and shrinks onto the camera. Skipped when the phone has animations off.
+     */
+    private fun travelTo(cameraY: Int) {
+        IslandState.setArriving(true)
+        val from = params.y
+        entrance?.cancel()
+        entrance = ValueAnimator.ofInt(from, cameraY).apply {
+            duration = MotionTokens.EntranceMs
+            interpolator = PathInterpolator(0.19f, 1f, 0.22f, 1f) // MotionTokens.Expo
+            addUpdateListener {
+                val view = islandView ?: return@addUpdateListener
+                params.y = it.animatedValue as Int
+                windowManager.updateViewLayout(view, params)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    IslandState.setArriving(false)
+                }
+            })
+            start()
+        }
+    }
+
+    /** Top of the window when the compact pill is centered on the screen. */
+    private fun middleOfScreenY(): Int {
+        val density = resources.displayMetrics.density
+        val height = (IslandSize.CompactHeight.value + 2 * IslandSize.TouchMargin.value) * density
+        return ((windowManager.currentWindowMetrics.bounds.height() - height) / 2).roundToInt()
     }
 
     /** Rotation or a resolution change moves the camera, so line up again. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val view = islandView ?: return
+        entrance?.cancel()
         placeAtCamera()
         windowManager.updateViewLayout(view, params)
     }
@@ -116,6 +159,9 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     }
 
     private fun removeIsland() {
+        entrance?.cancel()
+        entrance = null
+        IslandState.setArriving(false)
         islandView?.let { windowManager.removeView(it) }
         islandView = null
         IslandState.setOverlayConnected(false)
