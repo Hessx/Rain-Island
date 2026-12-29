@@ -150,7 +150,8 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private fun followGlass() {
         val update: (Boolean) -> Unit = { enabled ->
             IslandState.setGlass(enabled)
-            dialog?.window?.setBackgroundBlurRadius(if (enabled) glassBlurPx() else 0)
+            val expanded = IslandState.island.value.let { it.shape == Shape.Expanded && !it.arriving }
+            dialog?.window?.setBackgroundBlurRadius(if (enabled && expanded) glassBlurPx() else 0)
         }
         update(windowManager.isCrossWindowBlurEnabled)
         windowManager.addCrossWindowBlurEnabledListener(mainExecutor, blurListener(update))
@@ -161,7 +162,8 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
                 .collect { expanded ->
                     val window = dialog?.window ?: return@collect
                     window.setBackgroundDrawable(glassShape(pill = !expanded))
-                    window.setBackgroundBlurRadius(if (IslandState.glass.value) glassBlurPx() else 0)
+                    // Blur only behind the expanded card; the pill itself is solid.
+                    window.setBackgroundBlurRadius(if (IslandState.glass.value && expanded) glassBlurPx() else 0)
                 }
         }
     }

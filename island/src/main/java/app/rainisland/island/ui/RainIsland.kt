@@ -80,9 +80,6 @@ object Glass {
     /** glass.blur on mobile is 4 to 8 px; this keeps it clear rather than frosted. */
     const val BlurDp = 6f
 
-    /** glass.tint, dark: Midnight 20 to 35%, plus about 8 points on mobile. Used at rest. */
-    const val RestTint = 0.40f
-
     /**
      * With text on it the tint goes up, never the blur: "if contrast fails,
      * raise the tint". This keeps Fog text readable over bright apps.
@@ -147,13 +144,12 @@ fun RainIsland() {
     // Glass when the phone allows blur behind windows; solid Midnight otherwise,
     // as the brand book asks when transparency isn't available.
     val glass by IslandState.glass.collectAsState()
-    val showsText = ui.arriving || (ui.current != null && ui.shape != Shape.Rest)
+    // Like the iPhone island, the pill stays solid near-black at rest and compact,
+    // so the camera hole disappears into it. Only the expanded card is glass.
+    val expanded = ui.shape == Shape.Expanded && !ui.arriving
+    val glassCard = glass && expanded
     val tint by animateFloatAsState(
-        when {
-            !glass -> 1f
-            showsText -> Glass.ContentTint
-            else -> Glass.RestTint
-        },
+        if (glassCard) Glass.ContentTint else 1f,
         tween(MotionTokens.ShapeChangeMs, easing = MotionTokens.Out),
         label = "tint",
     )
@@ -199,7 +195,7 @@ fun RainIsland() {
                 .size(width, height)
                 .clip(RoundedCornerShape(radius))
                 .background(Brand.Midnight.copy(alpha = tint))
-                .glassEdge(enabled = glass, radius = radius)
+                .glassEdge(enabled = glassCard, radius = radius)
                 .border(ring, Brand.MistDark, RoundedCornerShape(radius)),
         ) {
             AnimatedContent(
