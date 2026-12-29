@@ -148,7 +148,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
      * settings; then the island falls back to solid Night, as the brand book asks.
      */
     private fun followGlass() {
-        val update = { enabled: Boolean ->
+        val update: (Boolean) -> Unit = { enabled ->
             IslandState.setGlass(enabled)
             dialog?.window?.setBackgroundBlurRadius(if (enabled) glassBlurPx() else 0)
         }
