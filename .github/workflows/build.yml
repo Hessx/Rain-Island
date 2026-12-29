@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,3 +28,20 @@ jobs:
         with:
           name: rain-island-launcher-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      # Every push to main replaces the "latest" pre-release, so the newest APKs
+      # always sit at the same address and can be installed straight from a phone.
+      - name: Publish the latest APKs to Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          cp island/build/outputs/apk/debug/island-debug.apk dist/rain-island-island.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/rain-island-launcher.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Latest build" \
+            --notes "Debug APKs built from $GITHUB_SHA. Install rain-island-island.apk for the island and rain-island-launcher.apk for the home screen."

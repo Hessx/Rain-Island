@@ -142,7 +142,7 @@ Each card turns to "Done" when you come back from Settings with the permission g
 
 ### Try it on your phone
 
-1. Install the island APK from the latest **Build APKs** run in the GitHub Actions tab (artifact `rain-island-island-debug`), or run the `island` configuration from Android Studio.
+1. On the phone, open https://github.com/Hessx/Rain-Island/releases/download/latest/rain-island-island.apk and install it, or run the `island` configuration from Android Studio.
 2. Open **Rain Island** and follow the cards from top to bottom. Each card turns to "Done" when you come back.
 3. Send yourself a message. The last line of the screen should show that app's name and the title within a second.
 4. Restart the phone and open the app again. Notification access and the overlay should still say "Done".
