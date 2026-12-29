@@ -76,6 +76,8 @@ internal class ScoreWatcher(private val ctx: Context, private val scope: Corouti
                     listOf("homeTeam", "awayTeam").any { name(m, it).contains(s.team, ignoreCase = true) }
             }?.let { m ->
                 val goals = m.getJSONObject("score").getJSONObject("fullTime")
+                // No score yet in the answer: show nothing rather than a made-up 0 – 0.
+                if (goals.isNull("home") || goals.isNull("away")) return null
                 Extra.Match(
                     home = name(m, "homeTeam"), away = name(m, "awayTeam"),
                     homeGoals = goals.optInt("home"), awayGoals = goals.optInt("away"),
