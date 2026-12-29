@@ -13,9 +13,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -231,31 +232,53 @@ fun RainIsland() {
                     onLongPress = { IslandState.dismiss() },
                 )
             }
+            // One handler for both directions. It waits until the finger has
+            // clearly moved, then commits to the stronger direction: sideways
+            // switches activities, up hides, down pulls the island open. Two
+            // separate detectors used to compete, and on the phone the
+            // sideways swipe often lost.
             .pointerInput(Unit) {
-                var across = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { across = 0f },
-                    onDragEnd = {
-                        if (abs(across) > IslandSize.SwipeToSwitch.value) IslandState.cycle(if (across < 0) 1 else -1)
-                    },
-                    onHorizontalDrag = { change, dx -> across += dx / density; change.consume() },
-                )
-            }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { drag = 0f; dragging = true },
-                    onDragEnd = {
-                        val d = drag
-                        dragging = false
-                        drag = 0f
-                        when {
-                            d < -IslandSize.SwipeToDismiss.value -> IslandState.dismiss()
-                            d > IslandSize.PullToOpen.value && latest.shape != Shape.Expanded -> IslandState.expand()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val slop = viewConfiguration.touchSlop
+                    var axis = Axis.None
+                    var dx = 0f
+                    var dy = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val delta = change.positionChange()
+                        dx += delta.x
+                        dy += delta.y
+                        if (axis == Axis.None && (abs(dx) > slop || abs(dy) > slop)) {
+                            axis = if (abs(dx) > abs(dy)) Axis.Across else Axis.Along
+                            if (axis == Axis.Along) dragging = true
                         }
-                    },
-                    onDragCancel = { dragging = false; drag = 0f },
-                    onVerticalDrag = { change, dy -> drag += dy / density; change.consume() },
-                )
+                        when (axis) {
+                            Axis.Along -> { drag = dy / density; change.consume() }
+                            Axis.Across -> change.consume()
+                            Axis.None -> Unit
+                        }
+                    }
+                    when (axis) {
+                        Axis.Across -> if (abs(dx / density) > IslandSize.SwipeToSwitch.value) {
+                            if (IslandState.cycle(if (dx < 0) 1 else -1)) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        }
+                        Axis.Along -> {
+                            val d = drag
+                            dragging = false
+                            drag = 0f
+                            when {
+                                d < -IslandSize.SwipeToDismiss.value -> IslandState.dismiss()
+                                d > IslandSize.PullToOpen.value && latest.shape != Shape.Expanded -> IslandState.expand()
+                            }
+                        }
+                        Axis.None -> Unit
+                    }
+                }
             }
     ) {
         Box(
@@ -292,6 +315,23 @@ fun RainIsland() {
                     else -> ExpandedContent(event, ui.replying)
                 }
             }
+            // More than one thing is live: dots at the bottom of the open card,
+            // one per activity, so you know there is more to swipe to.
+            val count = ui.waiting.size + 1
+            if (ui.shape == Shape.Expanded && !ui.arriving && count > 1 && current != null && current.live) {
+                PageDots(count, ui.waiting.count { it.kind.ordinal < current.kind.ordinal }, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+    }
+}
+
+private enum class Axis { None, Across, Along }
+
+@Composable
+private fun PageDots(count: Int, selected: Int, modifier: Modifier) {
+    Row(modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(count) { i ->
+            Box(Modifier.size(5.dp).clip(CircleShape).background(if (i == selected) Fog else Brand.MistDark))
         }
     }
 }
@@ -334,7 +374,7 @@ private fun CompactContent(e: IslandEvent, waiting: IslandEvent?) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
             // Something else is live too: swipe sideways to see it.
-            if (waiting != null) AppDot(waiting, 20.dp)
+            if (waiting != null) AppDot(waiting, 22.dp)
         }
     }
 }

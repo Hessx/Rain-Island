@@ -498,3 +498,14 @@ Before, after you hid something (swipe up or long-press), the pill had nothing t
 ### Files
 
 `IslandState.kt` (`restore()`, plus a note of what was hidden) and 3 new tests in `IslandStateTest.kt`.
+
+## Phase 2, step 5e — Swiping between activities, for real
+
+### What changed
+
+- **One gesture handler instead of two.** The island used separate detectors for sideways and up/down drags, and they competed for the same finger. On the phone the sideways swipe often lost, so you couldn't get from music back to a timer. Now one handler waits until your finger has clearly moved, then follows the stronger direction: sideways switches, up hides, down opens. A small tick confirms each switch.
+- **You can see there's more.** The compact pill already showed the next activity's icon on the right. The open card now also shows small dots at the bottom, one per live activity, with the current one bright.
+
+### Files
+
+`ui/RainIsland.kt` (gesture handler, `PageDots`), `IslandState.kt` (`cycle` reports whether it switched), and a new test: a running timer stays reachable when music starts.

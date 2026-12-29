@@ -58,6 +58,17 @@ class IslandStateTest {
         assertNull(shown)
     }
 
+    @Test fun `a running timer stays reachable when music starts`() {
+        IslandState.show(live(EventKind.Timer, "timer"))
+        IslandState.show(live(EventKind.Music, "media:player"))
+        assertEquals("timer", shown)
+        assertEquals(listOf("media:player"), waiting)
+        IslandState.cycle(1)
+        assertEquals("media:player", shown)
+        IslandState.cycle(1)
+        assertEquals("timer", shown)
+    }
+
     @Test fun `a ride beats music, whichever came first`() {
         IslandState.show(live(EventKind.Trip, "ride"))
         IslandState.show(live(EventKind.Music, "song"))

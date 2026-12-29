@@ -192,11 +192,12 @@ object IslandState {
     private fun waitingBehind(shown: IslandEvent?): List<IslandEvent> = ranked().filter { it.slot != shown?.slot }
 
     /** Swipe sideways: show the next live event. */
-    fun cycle(step: Int) = synchronized(this) {
+    fun cycle(step: Int): Boolean = synchronized(this) {
         val order = live.values.sortedBy { it.kind.ordinal }
-        if (order.isEmpty()) return@synchronized
+        if (order.isEmpty()) return@synchronized false
         val at = order.indexOfFirst { it.slot == _island.value.current?.slot }
         val next = if (at < 0) order.first() else order[(at + step).mod(order.size)]
+        if (next.slot == _island.value.current?.slot) return@synchronized false
         transient = null
         picked = next.slot
         _island.update {
@@ -205,6 +206,7 @@ object IslandState {
                 current = next, waiting = waitingBehind(next), replying = false,
             )
         }
+        true
     }
 
     // Chat history per conversation (notification key). Apps often send only
