@@ -84,8 +84,11 @@ fun OnboardingScreen() {
         ),
         SetupStep(
             "Island overlay",
-            "In Accessibility, open Installed apps, then Rain Island. This is the only way to draw over the camera. It does not read your screen.",
-            done = overlay,
+            if (overlay && !status.overlayConnected)
+                "It's switched on in Settings but not running. Turn Rain Island off and on again in Accessibility. If it stops again, tell Claude."
+            else
+                "In Accessibility, open Installed apps, then Rain Island. This is the only way to draw over the camera. It does not read your screen.",
+            done = overlay && status.overlayConnected,
             action = "Turn on",
             intent = Permissions.accessibilitySettings(),
         ),

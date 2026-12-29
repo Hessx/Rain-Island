@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,12 +70,12 @@ fun RainIsland() {
     val ui by IslandState.island.collectAsState()
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
 
-    val targetWidth = when (ui.shape) {
+    val targetWidth = if (ui.arriving) IslandSize.CompactWidth else when (ui.shape) {
         Shape.Rest -> IslandSize.RestWidth
         Shape.Compact -> IslandSize.CompactWidth
         Shape.Expanded -> minOf(IslandSize.ExpandedMaxWidth, screenWidth - 24.dp)
     }
-    val targetHeight = when (ui.shape) {
+    val targetHeight = if (ui.arriving) IslandSize.CompactHeight else when (ui.shape) {
         Shape.Rest -> IslandSize.RestHeight
         Shape.Compact -> IslandSize.CompactHeight
         Shape.Expanded -> IslandSize.ExpandedHeight
@@ -82,8 +83,10 @@ fun RainIsland() {
     val spec = tween<Dp>(MotionTokens.ShapeChangeMs, easing = MotionTokens.Settle)
     val width by animateDpAsState(targetWidth, spec, label = "width")
     val height by animateDpAsState(targetHeight, spec, label = "height")
+    // A thin ring while the pill travels, so it reads against a black status bar.
+    val ring by animateDpAsState(if (ui.arriving) 1.dp else 0.dp, spec, label = "ring")
     val radius by animateDpAsState(
-        if (ui.shape == Shape.Expanded) IslandSize.ExpandedRadius else targetHeight / 2,
+        if (ui.shape == Shape.Expanded && !ui.arriving) IslandSize.ExpandedRadius else targetHeight / 2,
         spec,
         label = "radius",
     )
@@ -111,10 +114,11 @@ fun RainIsland() {
             Modifier
                 .size(width, height)
                 .clip(RoundedCornerShape(radius))
-                .background(Brand.Midnight),
+                .background(Brand.Midnight)
+                .border(ring, Brand.MistDark, RoundedCornerShape(radius)),
         ) {
             AnimatedContent(
-                targetState = ui.shape to current,
+                targetState = (if (ui.arriving) null else ui.shape) to current,
                 transitionSpec = {
                     fadeIn(tween(MotionTokens.ContentFadeMs, MotionTokens.ContentDelayMs, MotionTokens.Out)) togetherWith
                         fadeOut(tween(MotionTokens.ContentDelayMs))
@@ -123,12 +127,21 @@ fun RainIsland() {
                 label = "content",
             ) { (shape, event) ->
                 when {
+                    shape == null -> Arriving()
                     event == null || shape == Shape.Rest -> Box(Modifier.fillMaxSize())
                     shape == Shape.Compact -> CompactContent(event)
                     else -> ExpandedContent(event)
                 }
             }
         }
+    }
+}
+
+/** What the pill says while it travels to the camera. */
+@Composable
+private fun Arriving() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("Rain Island", color = Fog, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 

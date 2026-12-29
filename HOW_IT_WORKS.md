@@ -200,3 +200,33 @@ The pill only shows sample content in this step. The setup screen has a **Try th
 4. Tap **Music**, then tap the pill. It opens to a card with a progress bar and two buttons. Tap it again and it goes back to compact. Long-press to clear it.
 5. Tap **Timer** and watch the countdown in the compact pill.
 6. Open any app and tap near the top of the screen, away from the pill. The app should get the tap.
+
+## Phase 2, step 2b — The entrance, and checking the overlay runs
+
+### What was built
+
+- **The entrance.** When the island overlay turns on, the pill appears in the middle of the screen, compact-sized and labeled "Rain Island" with a thin ring. It travels up onto the camera, then shrinks to its resting size. You see where the island lives, even though the resting pill is black on a black status bar.
+- **A running check.** Card 3 on the setup screen is now only "Done" when the overlay is switched on in Settings **and** actually running. If it's switched on but has stopped, the card says so and tells you to turn it off and on again.
+
+### How it works
+
+`IslandOverlayService` adds the window at the middle of the screen, then moves its `y` position to the camera frame by frame with a `ValueAnimator`. While it travels, `IslandState.island.arriving` is true, so `RainIsland` draws the compact size, the label and a 1 dp Mist ring. When the travel ends, `arriving` turns false and the pill shrinks to rest with `ease.settle`. If the phone has animations turned off, the pill appears on the camera directly.
+
+### Why this approach
+
+- **ease.expo over 900 ms** is the brand book's timing for big reveals (`dur.slow` to `dur.scene`). This is the island's one showpiece moment, and it plays only when the overlay starts, for example after turning it on or restarting the phone.
+- **The ring only shows during the entrance.** At rest, the pill should blend with the camera, as the design intends.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`
+- `island/src/main/java/app/rainisland/island/ui/RainIsland.kt`
+- `island/src/main/java/app/rainisland/island/IslandState.kt`
+- `island/src/main/java/app/rainisland/island/motion/MotionTokens.kt`: adds `EntranceMs` and `Expo`
+- `island/src/main/java/app/rainisland/island/ui/OnboardingScreen.kt`
+
+### Try it on your phone
+
+1. Install the new APK, then turn the Rain Island overlay off and on in **Acessibilidade → Aplicativos instalados**.
+2. Go to the home screen. The pill should appear mid-screen and travel up onto the camera in under a second.
+3. Open Rain Island. Card 3 should say "Done". If it says the overlay isn't running, that is the bug to report.
