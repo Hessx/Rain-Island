@@ -31,6 +31,15 @@ You need Android Studio (a stable release that supports Android Gradle Plugin 9.
 5. Make it the home screen: **Settings → Apps → Default apps → Home app → Rain-island**. The first time you press Home, the phone may ask you to choose.
 6. To go back to One UI Home, pull down the notification shade, open **Settings**, and choose **One UI Home** as the home app again.
 
+### Install without a computer
+
+Every change merged into `main` publishes debug APKs on the [Releases page](https://github.com/Hessx/Rain-Island/releases/tag/latest). Open one of these links on the phone and install it:
+
+- Island: https://github.com/Hessx/Rain-Island/releases/download/latest/rain-island-island.apk
+- Launcher: https://github.com/Hessx/Rain-Island/releases/download/latest/rain-island-launcher.apk
+
+The first time, Android asks you to allow installs from your browser.
+
 You can also build the debug APK from this folder:
 
 ```bash
