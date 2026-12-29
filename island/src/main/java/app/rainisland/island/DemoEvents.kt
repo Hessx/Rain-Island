@@ -16,9 +16,13 @@ object DemoEvents {
         label = "Ana", detail = "1 new",
         title = "Ana", text = "Are we still on for lunch tomorrow? I can do 12:30.",
         glyph = "A", accent = 0xFF25D366, live = false, key = "demo:message",
-        primaryAction = "Reply", secondaryAction = "Mark read",
-        onSecondary = { IslandState.remove("demo:message") },
-        // A sample has nowhere to send to, so a reply just closes it.
+        primaryAction = "Reply",
+        chat = listOf(
+            ChatLine("Ana", "Hey! Did you see the photos?", mine = false),
+            ChatLine("You", "Yes, they came out great", mine = true),
+            ChatLine("Ana", "Are we still on for lunch tomorrow? I can do 12:30.", mine = false),
+        ),
+        // A sample has nowhere to send to: your reply just shows in the chat.
         onReply = { true },
     )
 

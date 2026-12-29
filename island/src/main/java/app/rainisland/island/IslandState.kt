@@ -25,6 +25,14 @@ enum class Shape { Rest, Compact, Expanded }
  */
 enum class EventKind { Call, Timer, Music, Message }
 
+/** One message in a conversation. [mine] is true for what you sent. */
+data class ChatLine(
+    val sender: String,
+    val text: String,
+    val mine: Boolean,
+    val avatar: Bitmap? = null,
+)
+
 /**
  * One thing the island can show, built from a notification, a media session,
  * or a demo button. The actions are plain functions, so the island doesn't need
@@ -53,6 +61,14 @@ data class IslandEvent(
     val progress: Float? = null,
     /** The app's own icon, when the event comes from a real app. */
     val icon: Bitmap? = null,
+    /**
+     * A picture of who or what sent it: the sender's profile photo in chats,
+     * the channel's picture on YouTube. Shown instead of the app icon, with the
+     * app icon as a small badge.
+     */
+    val avatar: Bitmap? = null,
+    /** The conversation so far, oldest first. Empty for anything that isn't a chat. */
+    val chat: List<ChatLine> = emptyList(),
     /** Notification key, so the event leaves when the notification does. */
     val key: String? = null,
     val onOpen: (() -> Unit)? = null,
@@ -103,11 +119,6 @@ object IslandState {
     fun setOverlayConnected(on: Boolean) = _status.update { it.copy(overlayConnected = on) }
     fun noteSeen(n: SeenNotification) = _status.update { it.copy(lastSeen = n) }
 
-    /** True when the phone allows blur behind windows, so the pill can be glass. */
-    private val _glass = MutableStateFlow(false)
-    val glass: StateFlow<Boolean> = _glass.asStateFlow()
-    fun setGlass(on: Boolean) { _glass.value = on }
-
     fun setArriving(on: Boolean) = _island.update { it.copy(arriving = on) }
 
     // ---- What the island shows ----
@@ -121,9 +132,40 @@ object IslandState {
 
     private fun topLive(): IslandEvent? = live.values.firstOrNull()
 
+    // Chat history per conversation (notification key). Apps often send only
+    // the newest few messages, so the island remembers what it has already seen.
+    private val chats = HashMap<String, List<ChatLine>>()
+    const val MaxChatLines = 30
+
+    private fun withHistory(e: IslandEvent): IslandEvent {
+        val key = e.key ?: return e
+        if (e.chat.isEmpty()) return e
+        val merged = (chats[key].orEmpty() + e.chat).distinctBy { it.mine to it.text }.takeLast(MaxChatLines)
+        chats[key] = merged
+        return e.copy(chat = merged)
+    }
+
+    /**
+     * You sent a reply from the island. Show it in the conversation right away;
+     * when the app posts its updated notification, the two copies merge.
+     */
+    fun appendMine(text: String) = synchronized(this) {
+        val cur = _island.value.current ?: return@synchronized
+        if (cur.chat.isEmpty()) return@synchronized
+        val updated = cur.copy(chat = (cur.chat + ChatLine("You", text, mine = true)).takeLast(MaxChatLines))
+        cur.key?.let { chats[it] = updated.chat }
+        if (transient === cur) transient = updated
+        _island.update { it.copy(current = updated) }
+    }
+
     /** A new or updated event. New events open the compact pill; updates keep the shape. */
-    fun show(event: IslandEvent) = synchronized(this) {
+    fun show(incoming: IslandEvent) = synchronized(this) {
+        val event = withHistory(incoming)
         val previous = _island.value.current
+        // A new message in the conversation you have open: stay open and add it,
+        // so you can keep chatting without the island closing on you.
+        val sameOpenChat = !event.live && event.key != null && previous?.key == event.key &&
+            _island.value.shape == Shape.Expanded
         // Live events update often (a song's progress, a call connecting); those
         // updates keep the pill's shape. A new message always pops it open.
         val isUpdate = event.live && previous != null && previous.kind == event.kind
@@ -133,6 +175,7 @@ object IslandState {
             when {
                 // A live update while a message is showing: keep showing the message.
                 shown !== event -> ui
+                sameOpenChat -> ui.copy(current = event)
                 isUpdate -> ui.copy(current = event)
                 else -> ui.copy(shape = Shape.Compact, current = event, replying = false)
             }
@@ -141,6 +184,11 @@ object IslandState {
 
     /** The event's source ended (notification removed, music stopped, call over). */
     fun remove(key: String) = synchronized(this) {
+        // Chat apps often clear their notification once you reply. If that
+        // conversation is open in the island, keep it open so you can go on.
+        val ui = _island.value
+        if (ui.shape == Shape.Expanded && ui.current?.key == key && ui.current?.chat?.isNotEmpty() == true) return@synchronized
+        chats.remove(key)
         if (transient?.key == key) transient = null
         live.entries.removeAll { it.value.key == key }
         refresh()
@@ -162,6 +210,11 @@ object IslandState {
             )
             else -> ui.copy(shape = Shape.Expanded)
         }
+    }
+
+    /** Drag down on the pill. */
+    fun expand() = _island.update { ui ->
+        if (ui.current == null) ui else ui.copy(shape = Shape.Expanded)
     }
 
     fun collapse() = _island.update { ui ->

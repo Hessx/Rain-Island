@@ -8,7 +8,10 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.graphics.drawable.toBitmap
+import app.rainisland.island.ChatLine
 import app.rainisland.island.EventKind
 import app.rainisland.island.IslandEvent
 import java.util.concurrent.atomic.AtomicLong
@@ -82,24 +85,63 @@ internal class NotificationMapper(private val ctx: Context) {
         // Other ongoing notifications (downloads, navigation, VPNs) aren't messages.
         if (sbn.isOngoing) return null
 
-        // Messages and everything else: a reply field if the app offers one,
-        // and the first other action (like "Mark as read") as the second button.
+        // Chats (WhatsApp, Telegram, Messages...) carry the conversation and
+        // accept a typed reply. They open into a chat view with a reply field.
         val replyAction = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
-        val other = actions.firstOrNull { it !== replyAction }
-        val count = x.getParcelableArray(Notification.EXTRA_MESSAGES)?.size ?: 0
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
+        val chat = style?.let { chatLines(it, title) }.orEmpty()
+        val lastIncoming = style?.let { st -> st.messages.lastOrNull { it.person != null && !isMe(it.person, st) } }
+        val avatar = avatar(lastIncoming?.person) ?: largeIcon(n)
+        val count = style?.messages?.size ?: 0
+        val label = (style?.conversationTitle?.toString() ?: title).ifEmpty { app }
+        val lastText = chat.lastOrNull()?.text ?: text
+
+        // Everything else (YouTube, email, shopping...): no buttons. Tapping the
+        // island opens the notification, as tapping it in the shade would.
         return IslandEvent(
             id = ids.incrementAndGet(), kind = EventKind.Message,
-            label = title.ifEmpty { app }.take(18),
+            label = label.take(18),
             detail = if (count > 1) "$count new" else app.take(12),
-            title = title.ifEmpty { app }, text = text,
-            glyph = glyph, accent = accent, live = false, icon = icon, key = sbn.key,
-            primaryAction = if (replyAction != null) "Reply" else "Open",
-            secondaryAction = other?.title?.toString(),
+            title = label, text = lastText,
+            glyph = glyph, accent = accent, live = false, icon = icon, avatar = avatar, key = sbn.key,
+            chat = chat,
+            primaryAction = if (replyAction != null) "Reply" else null,
             onOpen = open,
-            onPrimary = if (replyAction == null) open else null,
-            onSecondary = other?.let { a -> { Senders.send(ctx, a.actionIntent); Unit } },
             onReply = replyAction?.let { a -> { t: String -> Senders.reply(ctx, a, t) } },
         )
+    }
+
+    private fun isMe(p: Person?, style: NotificationCompat.MessagingStyle): Boolean {
+        if (p == null) return true
+        val me = style.user
+        return (p.key != null && p.key == me.key) || (p.name != null && p.name.toString() == me.name?.toString())
+    }
+
+    private fun chatLines(style: NotificationCompat.MessagingStyle, fallback: String): List<ChatLine> =
+        style.messages.mapNotNull { m ->
+            val t = m.text?.toString()?.trim().orEmpty()
+            if (t.isEmpty()) return@mapNotNull null
+            val mine = isMe(m.person, style)
+            ChatLine(
+                sender = if (mine) "You" else m.person?.name?.toString() ?: fallback,
+                text = t,
+                mine = mine,
+                avatar = if (mine) null else avatar(m.person),
+            )
+        }
+
+    /** The sender's photo, when the app attached one to the message. */
+    private fun avatar(p: Person?): Bitmap? = try {
+        p?.icon?.loadDrawable(ctx)?.toBitmap(96, 96)
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The notification's large picture: a contact photo, or a channel's picture on YouTube. */
+    private fun largeIcon(n: Notification): Bitmap? = try {
+        n.getLargeIcon()?.loadDrawable(ctx)?.toBitmap(96, 96)
+    } catch (e: Exception) {
+        null
     }
 
     fun appLabel(pkg: String): String = labels.getOrPut(pkg) {
