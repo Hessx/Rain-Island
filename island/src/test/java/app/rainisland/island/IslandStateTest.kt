@@ -14,6 +14,26 @@ class IslandStateTest {
 
     @Before fun reset() { IslandState.clearAll(); IslandState.setLocked(false) }
 
+    private fun message(key: String, peeks: Boolean) =
+        IslandEvent(id++, EventKind.Message, key, "", key, "", "x", 0, live = false, key = key, peeks = peeks)
+
+    @Test fun `a message the phone pops up itself keeps the pill small`() {
+        IslandState.show(message("wa", peeks = true))
+        assertEquals("wa", shown)
+        assertEquals(Shape.Rest, IslandState.island.value.shape)
+    }
+
+    @Test fun `a message without a phone pop-up opens the pill`() {
+        IslandState.show(message("wa", peeks = false))
+        assertEquals(Shape.Compact, IslandState.island.value.shape)
+    }
+
+    @Test fun `a popped-up message doesn't push music out of the pill`() {
+        IslandState.show(live(EventKind.Music, "song"))
+        IslandState.show(message("wa", peeks = true))
+        assertEquals("song", shown)
+    }
+
     @Test fun `a ride beats music, whichever came first`() {
         IslandState.show(live(EventKind.Trip, "ride"))
         IslandState.show(live(EventKind.Music, "song"))

@@ -95,6 +95,12 @@ data class IslandEvent(
     val art: Bitmap? = null,
     val playback: Playback? = null,
     val extra: Extra? = null,
+    /**
+     * The phone will show its own pop-up for this message (importance high).
+     * The island then stays small instead of covering the pop-up; the message
+     * is still one tap away.
+     */
+    val peeks: Boolean = false,
 ) {
     /** Two events in the same slot are the same activity, so the newer one replaces the older. */
     val slot: String get() = key ?: kind.name
@@ -244,6 +250,11 @@ object IslandState {
         _island.update { old ->
             val ui = old.copy(waiting = waitingBehind(shown))
             when {
+                // The phone's own pop-up is about to show this message: don't
+                // grow over it. A live activity in the pill keeps its place.
+                event.peeks && !event.live && !sameOpenChat ->
+                    if (old.current?.live == true && old.shape != Shape.Rest) ui
+                    else ui.copy(shape = Shape.Rest, current = event, replying = false)
                 // A live update while a message is showing: keep showing the message.
                 shown !== event -> ui
                 sameOpenChat -> ui.copy(current = event)

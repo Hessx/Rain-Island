@@ -124,7 +124,12 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     // ---- When to hide, and when to keep quiet ----
 
     private val lockChanges = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = checkLock()
+        override fun onReceive(context: Context, intent: Intent) {
+            // USER_PRESENT means you just unlocked. On One UI the keyguard can
+            // still report "locked" for a moment during the unlock animation,
+            // so trust the broadcast instead of asking.
+            if (intent.action == Intent.ACTION_USER_PRESENT) IslandState.setLocked(false) else checkLock()
+        }
     }
 
     private fun checkLock() =
@@ -141,6 +146,13 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         ContextCompat.registerReceiver(this, lockChanges, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         watchingLock = true
         checkLock()
+        // Belt and braces: whenever something new shows while we think the
+        // phone is locked, ask again, so a missed unlock can't keep messages hidden.
+        scope.launch {
+            IslandState.island.map { it.current?.id }.distinctUntilChanged().collect {
+                if (IslandState.island.value.locked) checkLock()
+            }
+        }
     }
 
     /** Sideways is for videos and games, so only a call may show there. */

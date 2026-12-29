@@ -40,7 +40,7 @@ internal class NotificationMapper(private val ctx: Context) {
         val icon = appIcon(sbn.packageName)
         val accent = if (n.color != 0 && n.color != Notification.COLOR_DEFAULT) n.color.toLong() and 0xFFFFFFFFL else 0xFF4F5BD5
         val glyph = (title.ifEmpty { app }).take(1).uppercase()
-        val open = { Senders.send(ctx, n.contentIntent); Unit }
+        val open = { Senders.open(ctx, n.contentIntent, sbn.packageName); Unit }
         val actions = n.actions?.toList().orEmpty()
 
         // Rides and deliveries. Checked before the "silent" and "ongoing" filters
@@ -125,6 +125,8 @@ internal class NotificationMapper(private val ctx: Context) {
             primaryAction = if (replyAction != null) "Reply" else null,
             onOpen = open,
             onReply = replyAction?.let { a -> { t: String -> Senders.reply(ctx, a, t) } },
+            // High importance means the phone shows its own pop-up for it.
+            peeks = ranking != null && ranking.importance >= NotificationManager.IMPORTANCE_HIGH,
         )
     }
 

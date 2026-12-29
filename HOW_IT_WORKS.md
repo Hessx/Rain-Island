@@ -472,3 +472,19 @@ The token stays on the phone, like the football key. It is never in the code, th
 
 - Not yet tested against PandaScore. The fields and how quickly maps update will be checked during the first real FURIA match.
 - PandaScore's free plan may not list every tournament.
+
+## Phase 2, step 5c — First phone test fixes
+
+### What changed
+
+- **The island no longer covers the phone's own pop-ups.** When a message is important enough for One UI to show its own pop-up (importance "high"), the island stays at its small resting size instead of growing over it. The message is still one tap away. A song or ride in the pill keeps its place. If you turn off pop-ups for an app in Settings, the island becomes the pop-up again for that app.
+- **Messages no longer stay hidden after you unlock.** On One UI, the keyguard can still report "locked" for a moment while the unlock animation plays. The island now treats the unlock broadcast itself as the answer, and asks again whenever something new appears while it thinks the phone is locked.
+- **Tapping music always opens the app.** If the player has cancelled its own "open" link (as Spotify can after you close it), the island opens the app's main screen instead.
+
+### Files
+
+`IslandState.kt` (`peeks`), `service/NotificationMapper.kt`, `service/Senders.kt` (`open`), `service/MediaWatcher.kt`, `service/IslandOverlayService.kt` (lock checks), and 3 new tests in `IslandStateTest.kt`.
+
+### Limitations
+
+Whether turning off an app's pop-up in One UI lowers its importance, so the island grows again, needs checking on the phone.

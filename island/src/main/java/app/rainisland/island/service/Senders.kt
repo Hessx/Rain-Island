@@ -38,6 +38,23 @@ internal object Senders {
         }
     }
 
+    /**
+     * Opens what the island shows. Tries the app's own intent first; if the app
+     * has cancelled it (for example Spotify after you close it), opens the app
+     * itself instead, so a tap never does nothing.
+     */
+    fun open(ctx: Context, intent: PendingIntent?, pkg: String): Boolean {
+        if (send(ctx, intent)) return true
+        val launch = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return try {
+            ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't open $pkg", e)
+            false
+        }
+    }
+
     /** Fills the reply text into the action's RemoteInput, like the notification shade does. */
     fun reply(ctx: Context, action: Notification.Action, text: String): Boolean {
         val inputs = action.remoteInputs?.filter { it.allowFreeFormInput } ?: return false

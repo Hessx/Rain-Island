@@ -111,7 +111,7 @@ internal class MediaWatcher(
                     playing = active != null,
                 ),
                 primaryAction = if (active != null) "Pause" else "Play", secondaryAction = "Next",
-                onOpen = { playing.sessionActivity?.let { Senders.send(ctx, it) }; Unit },
+                onOpen = { Senders.open(ctx, playing.sessionActivity, playing.packageName); Unit },
                 onPrimary = { if (active != null) controls.pause() else controls.play() },
                 onSecondary = { controls.skipToNext() },
                 onPrevious = { controls.skipToPrevious() },
