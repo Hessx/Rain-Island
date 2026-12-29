@@ -9,7 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
@@ -24,12 +24,9 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.rainisland.island.IslandState
-import app.rainisland.island.Shape
 import app.rainisland.island.motion.MotionTokens
-import app.rainisland.island.ui.Glass
 import app.rainisland.island.ui.IslandSize
 import app.rainisland.island.ui.RainIsland
-import java.util.function.Consumer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,13 +99,11 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         if (animate) travelTo(cameraY)
         followPositionNudges()
         followReplyField()
-        followGlass()
     }
 
     /**
-     * The island's window. It is a Dialog only because Android exposes
-     * background blur (Window.setBackgroundBlurRadius) on Window objects, and a
-     * Dialog is the simplest way for a service to own one. It never acts like a
+     * The island's window. A Dialog is the simplest way for a service to own a
+     * Window it can resize and refocus for the reply field. It never acts like a
      * dialog: it can't be cancelled, doesn't dim, and doesn't take focus.
      */
     private fun islandWindow(content: ComposeView): Dialog =
@@ -121,7 +116,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
                 clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 // The pill draws over the status bar on purpose; don't pad it away from it.
                 setDecorFitsSystemWindows(false)
-                setBackgroundDrawable(glassShape(pill = true))
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 attributes = params
             }
         }
@@ -131,48 +126,6 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         window.attributes = params
         window.setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     }
-
-    /**
-     * The blur follows the window background's outline. A pill radius larger
-     * than the window is clamped to a perfect pill at every size; the expanded
-     * card uses its own corner radius.
-     */
-    private fun glassShape(pill: Boolean) = GradientDrawable().apply {
-        setColor(Color.TRANSPARENT)
-        cornerRadius = if (pill) 9_999f else IslandSize.ExpandedRadius.value * resources.displayMetrics.density
-    }
-
-    /**
-     * Liquid glass, from the brand book: a light blur of what's behind the pill.
-     * Android turns cross-window blur off in battery saver and on some
-     * settings; then the island falls back to solid Night, as the brand book asks.
-     */
-    private fun followGlass() {
-        val update: (Boolean) -> Unit = { enabled ->
-            IslandState.setGlass(enabled)
-            dialog?.window?.setBackgroundBlurRadius(if (enabled) glassBlurPx() else 0)
-        }
-        update(windowManager.isCrossWindowBlurEnabled)
-        windowManager.addCrossWindowBlurEnabledListener(mainExecutor, blurListener(update))
-        scope.launch {
-            IslandState.island
-                .map { it.shape == Shape.Expanded && !it.arriving }
-                .distinctUntilChanged()
-                .collect { expanded ->
-                    val window = dialog?.window ?: return@collect
-                    window.setBackgroundDrawable(glassShape(pill = !expanded))
-                    window.setBackgroundBlurRadius(if (IslandState.glass.value) glassBlurPx() else 0)
-                }
-        }
-    }
-
-    private var blurConsumer: Consumer<Boolean>? = null
-
-    private fun blurListener(update: (Boolean) -> Unit): Consumer<Boolean> =
-        Consumer<Boolean> { update(it) }.also { blurConsumer = it }
-
-    /** glass.blur on mobile: 4 to 8 px. 6 dp keeps it clear, not frosted. */
-    private fun glassBlurPx() = (Glass.BlurDp * resources.displayMetrics.density).roundToInt()
 
     /**
      * The window normally never takes focus, so the app underneath keeps the
@@ -287,8 +240,6 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     }
 
     private fun removeIsland() {
-        blurConsumer?.let { windowManager.removeCrossWindowBlurEnabledListener(it) }
-        blurConsumer = null
         entrance?.cancel()
         entrance = null
         IslandState.setArriving(false)

@@ -14,6 +14,20 @@ object MotionTokens {
     /** dur.quick: the island changing shape (rest, compact, expanded). */
     const val ShapeChangeMs = 300
 
+    /**
+     * The island's shape moves on a spring, not a fixed-length curve, so it can
+     * follow your finger and settle with a little weight, like a real object.
+     * About 0.65 damping gives one small, soft overshoot; 300 stiffness lands
+     * in roughly the same 300 ms as before. Chosen in the "Spring morph"
+     * prototype (variation A).
+     */
+    const val ShapeDamping = 0.65f
+    const val ShapeStiffness = 300f
+
+    /** While your finger is on the island it tracks closely, with no wobble. */
+    const val DragDamping = 1f
+    const val DragStiffness = 1_500f
+
     /** Content inside the island fades in after the shape has mostly landed. */
     const val ContentFadeMs = 180
     const val ContentDelayMs = 120

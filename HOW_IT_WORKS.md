@@ -373,3 +373,43 @@ The whole trick of a Dynamic Island is that the camera disappears into the pill.
 ### Try it
 
 Send a sample message with a long sender name. The name should cut off with "…" before the middle of the pill, and the camera should sit in the empty gap.
+
+## Phase 2, step 4a — Spring morph, profile pictures and chats
+
+### What changed
+
+You tried three variations in a prototype and picked **Spring morph**: one solid black shape that stretches. In the app:
+
+- **Springs instead of fixed curves.** The island's width and height now move on a spring (`MotionTokens.ShapeDamping` and `ShapeStiffness`). It settles with one small, soft overshoot, the way a physical object would.
+- **It follows your finger.** Drag down on the pill and it grows toward the open card as you pull. Past that it stretches like rubber. Let go after 48dp and it opens. Push up and it squeezes; let go after 24dp and it hides what it shows. A small haptic tick plays when it opens.
+- **Solid black, no glass.** Pure black hides the camera hole, so the pill reads as one object around it. The liquid glass from step 3b is removed, along with its blur code.
+- **Profile pictures.** In chats, the island shows the sender's photo, with the app's icon as a small badge. Everything else shows the notification's large picture when it has one, such as a YouTube channel's picture.
+- **No buttons on regular notifications.** YouTube, email and similar notifications open with no buttons: tap the picture or title to open them, just like in the notification shade.
+- **Chat view.** When a notification is a conversation (WhatsApp, Telegram, Messages...), opening the island shows the messages so far, with your messages on the right in Rainlight. Tap "Message" to reply. After you send, the field clears and the island stays open. New messages in that chat slide in at the bottom instead of closing it. Swipe up to close.
+
+### How it works
+
+- `NotificationMapper` reads the conversation with `NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification`. Each message becomes a `ChatLine`. A message without a sender, or from the phone's own user, is yours.
+- Apps often send only their newest few messages. So `IslandState` remembers each conversation by its notification key, merges new messages in, and keeps the last 30. It forgets a conversation when its notification is cleared, unless that chat is open in the island right now.
+- Your replies show up right away (`IslandState.appendMine`). When the app posts its updated notification, the two copies merge.
+
+### Files
+
+- `ui/RainIsland.kt`: springs, drag handling, `ChatContent`, `Bubble`, `MessageField`, and `AppDot` with the photo badge.
+- `IslandState.kt`: `ChatLine`, `avatar`, `chat`, the conversation memory, `expand()` and `appendMine()`.
+- `service/NotificationMapper.kt`: reads conversations and pictures, and leaves out the buttons for non-chat notifications.
+- `motion/MotionTokens.kt`: spring values.
+- `service/IslandOverlayService.kt`: blur code removed.
+
+### Limitations
+
+- Pictures come only from what the app puts in its notification. If WhatsApp leaves out a contact's photo, you see the WhatsApp icon instead.
+- The history starts the first time the island sees a conversation. Older messages aren't in the notification, so the island can't show them.
+- Sending a photo or sticker isn't possible. Received photos show as their text, like "📷 Photo".
+
+### Try it
+
+1. Tap **Message** in Try the island. The sample is a chat. Drag the pill down slowly and feel it follow, then let go.
+2. Tap **Message** in the island, send something, and watch it land on the right while the island stays open.
+3. Ask someone to send you a WhatsApp message, and reply from the island.
+4. Wait for a YouTube notification. It should show the channel picture and no buttons.
