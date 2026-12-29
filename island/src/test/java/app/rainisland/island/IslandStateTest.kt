@@ -34,6 +34,30 @@ class IslandStateTest {
         assertEquals("song", shown)
     }
 
+    @Test fun `a tap on the empty pill brings back a hidden song`() {
+        IslandState.show(live(EventKind.Music, "media:player"))
+        IslandState.dismiss()
+        assertNull(shown)
+        IslandState.toggleExpanded()
+        assertEquals("media:player", shown)
+        assertEquals(Shape.Expanded, IslandState.island.value.shape)
+    }
+
+    @Test fun `a tap on the empty pill brings back a dismissed message`() {
+        IslandState.show(message("wa", peeks = false))
+        IslandState.dismiss()
+        IslandState.toggleExpanded()
+        assertEquals("wa", shown)
+    }
+
+    @Test fun `nothing comes back once the notification is gone`() {
+        IslandState.show(message("wa", peeks = false))
+        IslandState.dismiss()
+        IslandState.remove("wa")
+        IslandState.toggleExpanded()
+        assertNull(shown)
+    }
+
     @Test fun `a ride beats music, whichever came first`() {
         IslandState.show(live(EventKind.Trip, "ride"))
         IslandState.show(live(EventKind.Music, "song"))

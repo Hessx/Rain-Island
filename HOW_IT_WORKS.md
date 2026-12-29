@@ -488,3 +488,13 @@ The token stays on the phone, like the football key. It is never in the code, th
 ### Limitations
 
 Whether turning off an app's pop-up in One UI lowers its importance, so the island grows again, needs checking on the phone.
+
+## Phase 2, step 5d — The empty pill brings back what you hid
+
+### What changed
+
+Before, after you hid something (swipe up or long-press), the pill had nothing to show, so tapping it did nothing. Now a tap or a pull-down on the empty pill opens the last thing you hid, if it's still going: the song that's still playing, or the message that's still in the notification shade. Once the music stops or you clear the notification, there's nothing to bring back and the pill rests.
+
+### Files
+
+`IslandState.kt` (`restore()`, plus a note of what was hidden) and 3 new tests in `IslandStateTest.kt`.

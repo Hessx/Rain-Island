@@ -178,6 +178,11 @@ object IslandState {
     /** Live events you hid. They stay hidden through updates, until they end. */
     private val hidden = HashSet<String>()
 
+    // What you hid, so a tap on the empty pill can bring it back while it's
+    // still going (a song still playing, a message still in the shade).
+    private val hiddenLatest = HashMap<String, IslandEvent>()
+    private var dismissedMessage: IslandEvent? = null
+
     private fun ranked(): List<IslandEvent> = live.values.sortedWith(
         compareByDescending<IslandEvent> { it.slot == picked }.thenBy { it.kind.ordinal },
     )
@@ -238,13 +243,17 @@ object IslandState {
             _island.value.shape == Shape.Expanded
         // Live events update often (a song's progress, a call connecting); those
         // updates keep the pill's shape. A new message always pops it open.
-        if (event.live && event.slot in hidden) return@synchronized
+        if (event.live && event.slot in hidden) {
+            hiddenLatest[event.slot] = event
+            return@synchronized
+        }
         val isUpdate = event.live && event.slot in live
         if (event.live) {
             if (!isUpdate) picked = null
             live[event.slot] = event
         } else {
             transient = event
+            dismissedMessage = null
         }
         val shown = transient ?: topLive()
         _island.update { old ->
@@ -269,6 +278,8 @@ object IslandState {
         // Chat apps often clear their notification once you reply. If that
         // conversation is open in the island, keep it open so you can go on.
         hidden.remove(key)
+        hiddenLatest.remove(key)
+        if (dismissedMessage?.key == key) dismissedMessage = null
         val ui = _island.value
         if (ui.shape == Shape.Expanded && ui.current?.key == key && ui.current?.chat?.isNotEmpty() == true) return@synchronized
         chats.remove(key)
@@ -280,18 +291,29 @@ object IslandState {
     /** The notification is still there, but it no longer describes something live. */
     fun endLive(key: String) = synchronized(this) {
         hidden.remove(key)
+        hiddenLatest.remove(key)
         if (live.remove(key) != null) refresh()
     }
 
     fun removeKind(kind: EventKind) = synchronized(this) {
         hidden.removeAll { slot -> kind == EventKind.Music && slot.startsWith("media:") }
+        hiddenLatest.values.removeAll { it.kind == kind }
+        if (dismissedMessage?.kind == kind) dismissedMessage = null
         live.entries.removeAll { it.value.kind == kind }
         if (transient?.kind == kind) transient = null
         refresh()
     }
 
     /** Tap on the pill. */
-    fun toggleExpanded() = _island.update { ui ->
+    fun toggleExpanded() {
+        if (_island.value.current == null) {
+            restore()
+            return
+        }
+        _island.update { ui -> toggled(ui) }
+    }
+
+    private fun toggled(ui: IslandUi): IslandUi =
         when {
             ui.current == null -> ui
             ui.shape == Shape.Expanded -> ui.copy(
@@ -300,11 +322,35 @@ object IslandState {
             )
             else -> ui.copy(shape = Shape.Expanded)
         }
+
+    /**
+     * A tap on the empty pill: open the last thing you hid, if it's still
+     * going. Returns false when there is nothing to bring back.
+     */
+    fun restore(): Boolean = synchronized(this) {
+        val slot = hiddenLatest.keys.firstOrNull()
+        if (slot != null) {
+            val e = hiddenLatest.remove(slot) ?: return@synchronized false
+            hidden.remove(slot)
+            live[slot] = e
+            picked = slot
+            _island.update { it.copy(shape = Shape.Expanded, current = e, waiting = waitingBehind(e), replying = false) }
+            return@synchronized true
+        }
+        val m = dismissedMessage ?: return@synchronized false
+        dismissedMessage = null
+        transient = m
+        _island.update { it.copy(shape = Shape.Expanded, current = m, waiting = waitingBehind(m), replying = false) }
+        true
     }
 
     /** Drag down on the pill. */
-    fun expand() = _island.update { ui ->
-        if (ui.current == null) ui else ui.copy(shape = Shape.Expanded)
+    fun expand() {
+        if (_island.value.current == null) {
+            restore()
+            return
+        }
+        _island.update { ui -> ui.copy(shape = Shape.Expanded) }
     }
 
     fun collapse() = _island.update { ui ->
@@ -338,9 +384,11 @@ object IslandState {
         val current = _island.value.current ?: return@synchronized
         if (current === transient) {
             transient = null
+            dismissedMessage = current
         } else {
             live.remove(current.slot)
             hidden += current.slot
+            hiddenLatest[current.slot] = current
         }
         refresh()
     }
@@ -349,6 +397,8 @@ object IslandState {
         transient = null
         live.clear()
         hidden.clear()
+        hiddenLatest.clear()
+        dismissedMessage = null
         refresh()
     }
 
