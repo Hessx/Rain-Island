@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rain Island</string>
+    <string name="accessibility_description">Rain Island uses this only to draw the island over the status bar and around the front camera. It does not read what is on your screen.</string>
+</resources>
