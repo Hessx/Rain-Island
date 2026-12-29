@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.rainisland.island.IslandEvent
+import app.rainisland.island.EventKind
 import app.rainisland.island.IslandState
 import app.rainisland.island.Shape
 import app.rainisland.island.motion.MotionTokens
@@ -98,7 +99,14 @@ object IslandSize {
     val CompactWidth = 260.dp
     val CompactHeight = 52.dp
     val ExpandedMaxWidth = 380.dp
+    /** Room for a message, its text and the reply field. */
     val ExpandedHeight = 220.dp
+
+    /** Music, timers and calls have less to say, so the card stays shorter. */
+    val ExpandedHeightShort = 172.dp
+
+    /** Kept clear in the middle of the compact pill, where the camera hole is. */
+    val CameraGap = 28.dp
     val ExpandedRadius = 40.dp
 
     /** How far a swipe up has to travel to dismiss. */
@@ -122,7 +130,8 @@ fun RainIsland() {
     val targetHeight = if (ui.arriving) IslandSize.CompactHeight else when (ui.shape) {
         Shape.Rest -> IslandSize.RestHeight
         Shape.Compact -> IslandSize.CompactHeight
-        Shape.Expanded -> IslandSize.ExpandedHeight
+        Shape.Expanded ->
+            if (ui.current?.kind == EventKind.Message) IslandSize.ExpandedHeight else IslandSize.ExpandedHeightShort
     }
     val spec = tween<Dp>(MotionTokens.ShapeChangeMs, easing = MotionTokens.Settle)
     val width by animateDpAsState(targetWidth, spec, label = "width")
@@ -242,17 +251,30 @@ private fun Arriving() {
 
 @Composable
 private fun CompactContent(e: IslandEvent) {
+    // Two halves that read as one line, with the camera hole left clear between them.
     Row(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             AppDot(e, 30.dp)
             if (e.live) LiveDot()
-            Text(e.label, color = Fog, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(
+                e.label, color = Fog, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(detailText(e), color = Fog, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.width(IslandSize.CameraGap))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+            Text(
+                detailText(e), color = Fog, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
