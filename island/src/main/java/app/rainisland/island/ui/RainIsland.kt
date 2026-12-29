@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -112,6 +113,9 @@ object IslandSize {
     val CameraGap = 28.dp
     val ExpandedRadius = 40.dp
 
+    /** About the height of One UI's own notification pop-up, for the "catch". */
+    val PopUpHeight = 104.dp
+
     /** How far to drag down before letting go opens the island. */
     val PullToOpen = 48.dp
 
@@ -160,12 +164,12 @@ fun RainIsland() {
     val openHeight = expandedHeight(current)
     val isOpen = ui.shape == Shape.Expanded && !ui.arriving
 
-    var targetWidth = if (ui.arriving) IslandSize.CompactWidth else when (ui.shape) {
+    var targetWidth = if (ui.catching) screenWidth - 16.dp else if (ui.arriving) IslandSize.CompactWidth else when (ui.shape) {
         Shape.Rest -> IslandSize.RestWidth
         Shape.Compact -> IslandSize.CompactWidth
         Shape.Expanded -> expandedWidth
     }
-    var targetHeight = if (ui.arriving) IslandSize.CompactHeight else when (ui.shape) {
+    var targetHeight = if (ui.catching) IslandSize.PopUpHeight else if (ui.arriving) IslandSize.CompactHeight else when (ui.shape) {
         Shape.Rest -> IslandSize.RestHeight
         Shape.Compact -> IslandSize.CompactHeight
         Shape.Expanded -> openHeight
@@ -186,7 +190,10 @@ fun RainIsland() {
         }
     }
 
-    val spec = if (dragging) {
+    val spec = if (ui.catching) {
+        // Jump straight to the pop-up's size; the spring back to the pill is the animation.
+        snap<Dp>()
+    } else if (dragging) {
         spring<Dp>(MotionTokens.DragDamping, MotionTokens.DragStiffness)
     } else {
         spring<Dp>(MotionTokens.ShapeDamping, MotionTokens.ShapeStiffness)
@@ -200,6 +207,22 @@ fun RainIsland() {
     // A small tick when the island opens, so it feels like something gave way.
     LaunchedEffect(isOpen) {
         if (isOpen) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+    }
+
+    // The phone showed its own pop-up for this message. When it should be gone,
+    // the island takes its place for a moment and pulls it into the pill.
+    LaunchedEffect(current?.id) {
+        if (current != null && current.peeks && !current.live && ui.shape == Shape.Rest) {
+            delay(MotionTokens.PopUpHoldMs)
+            IslandState.catchFromPopUp(current.id)
+        }
+    }
+    LaunchedEffect(ui.catching) {
+        if (ui.catching) {
+            delay(MotionTokens.CatchFrameMs)
+            IslandState.caught()
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
     }
 
     // A new message shows for a moment, then the pill shrinks back to rest.

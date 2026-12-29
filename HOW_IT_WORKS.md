@@ -509,3 +509,19 @@ Before, after you hid something (swipe up or long-press), the pill had nothing t
 ### Files
 
 `ui/RainIsland.kt` (gesture handler, `PageDots`), `IslandState.kt` (`cycle` reports whether it switched), and a new test: a running timer stays reachable when music starts.
+
+## Phase 2, step 5f — Catching the phone's own pop-up
+
+### What changed
+
+Some apps (WhatsApp, for example) always show One UI's own pop-up, and Rain island can't hide it. So the island now works with it, as Vitor suggested: while the pop-up is on screen the pill stays small at the camera, and when the pop-up should be gone the island grows to the pop-up's size for one frame and springs back down into the compact pill, with a small tick. It looks like the message slides up into the island.
+
+### How it works
+
+- The island can't see when the pop-up leaves: that would need reading other apps' windows, which the brief forbids. So it waits `MotionTokens.PopUpHoldMs` (5 s, about One UI's default) after the message arrives.
+- `IslandState.catchFromPopUp(id)` only runs if that message is still the one showing and nothing opened it. Opening, clearing or a newer message cancels it.
+- `catching` makes the shape snap to `IslandSize.PopUpHeight` and the screen width, then the normal spring carries it into the pill.
+
+### Known limit
+
+If you swipe the pop-up away early, the catch still waits for the full 5 s. If the timing feels off on the phone, change `PopUpHoldMs`.

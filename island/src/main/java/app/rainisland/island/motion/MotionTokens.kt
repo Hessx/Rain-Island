@@ -28,6 +28,16 @@ object MotionTokens {
     const val DragDamping = 1f
     const val DragStiffness = 1_500f
 
+    /**
+     * How long One UI's own pop-up usually stays before it slides away. When a
+     * message pops up there, the island waits this long, then "catches" it.
+     * Tune on the phone: Settings can make pop-ups stay longer.
+     */
+    const val PopUpHoldMs = 5_000L
+
+    /** The island holds the pop-up's size for this long before shrinking into the pill. */
+    const val CatchFrameMs = 70L
+
     /** Content inside the island fades in after the shape has mostly landed. */
     const val ContentFadeMs = 180
     const val ContentDelayMs = 120

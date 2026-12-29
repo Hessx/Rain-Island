@@ -122,6 +122,8 @@ data class IslandUi(
     /** Other live events, most important first. The compact pill hints at the first one. */
     val waiting: List<IslandEvent> = emptyList(),
     val locked: Boolean = false,
+    /** For one moment the island takes the size of the phone's pop-up, then shrinks into the pill. */
+    val catching: Boolean = false,
 )
 
 /** Shared state between the services, the island and the app's screens. */
@@ -365,6 +367,20 @@ object IslandState {
      * A message has been on screen long enough. If something live is waiting,
      * show that again; otherwise shrink to rest and keep the message one tap away.
      */
+    /**
+     * The phone's own pop-up for this message should be gone by now: the
+     * island "catches" it, growing to where the pop-up was and shrinking into
+     * the compact pill. Skipped if the message was opened, cleared or replaced.
+     */
+    fun catchFromPopUp(eventId: Long) = synchronized(this) {
+        val ui = _island.value
+        val cur = ui.current ?: return@synchronized
+        if (cur.id != eventId || cur.live || ui.shape != Shape.Rest) return@synchronized
+        _island.update { it.copy(shape = Shape.Compact, catching = true) }
+    }
+
+    fun caught() = _island.update { it.copy(catching = false) }
+
     fun settle(eventId: Long) = synchronized(this) {
         val ui = _island.value
         if (ui.current?.id != eventId || ui.shape != Shape.Compact) return@synchronized

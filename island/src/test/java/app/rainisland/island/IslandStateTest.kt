@@ -23,6 +23,25 @@ class IslandStateTest {
         assertEquals(Shape.Rest, IslandState.island.value.shape)
     }
 
+    @Test fun `the island catches a popped-up message once the pop-up leaves`() {
+        val m = message("wa", peeks = true)
+        IslandState.show(m)
+        IslandState.catchFromPopUp(m.id)
+        assertEquals(Shape.Compact, IslandState.island.value.shape)
+        assertEquals(true, IslandState.island.value.catching)
+        IslandState.caught()
+        assertEquals(false, IslandState.island.value.catching)
+    }
+
+    @Test fun `no catch if the message was already cleared or replaced`() {
+        val m = message("wa", peeks = true)
+        IslandState.show(m)
+        IslandState.show(message("tg", peeks = true))
+        IslandState.catchFromPopUp(m.id)
+        assertEquals(Shape.Rest, IslandState.island.value.shape)
+        assertEquals(false, IslandState.island.value.catching)
+    }
+
     @Test fun `a message without a phone pop-up opens the pill`() {
         IslandState.show(message("wa", peeks = false))
         assertEquals(Shape.Compact, IslandState.island.value.shape)
