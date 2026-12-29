@@ -308,3 +308,68 @@ A new message shows first, for 4 seconds. After that, the most important live ev
 4. Play a song in Spotify. The pill shows "Playing". Expand it and try **Pause** and **Next**.
 5. Start a 1-minute timer in the Clock app and watch it count down in the pill.
 6. Swipe up on the pill to dismiss whatever it shows.
+
+## Phase 2, step 3b — Liquid glass
+
+### What was built
+
+The pill is now made of the brand book's liquid glass (chapter 07), using its mobile values:
+
+- **Blur:** 6 dp of what's behind the pill. That's clear glass, not frosted plastic.
+- **Tint:** Midnight at 40% when the pill is resting, rising to 68% when it shows text. The brand book says to raise the tint, never the blur, when contrast fails.
+- **Edge:** one 1 dp white line along the top edge that fades out down the sides. No thick borders, no rainbow fringes.
+- **Fallback:** when Android turns blur off (battery saver, or the accessibility setting that reduces transparency), the pill goes back to solid Midnight, as the brand book asks.
+
+### How it works
+
+Android only offers blur behind a window through `Window.setBackgroundBlurRadius`. A view added straight to the WindowManager has no `Window`, so the island now lives in a `Dialog` window. It never acts like a dialog: it can't be cancelled, doesn't dim the screen, and doesn't take focus. The blur follows the window background's shape. For the pill that's a corner radius large enough to stay a perfect pill at every size. For the expanded card it's 40 dp.
+
+`IslandOverlayService` listens for `isCrossWindowBlurEnabled` changes and tells `IslandState.glass`, so `RainIsland` can switch between glass and solid.
+
+### What changed with it
+
+- The window is now exactly the size of the pill, because the blur fills the whole window. The invisible 12 dp touch margin is gone. To keep the pill easy to hit, the resting pill grew from 124 × 40 dp to 132 × 44 dp.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`: the Dialog window, blur radius, blur on/off
+- `island/src/main/java/app/rainisland/island/ui/RainIsland.kt`: `Glass` values, tint, top-edge highlight
+- `island/src/main/java/app/rainisland/island/IslandState.kt`: `glass`
+
+### Known limitations
+
+- Android's blur has no saturation control, so the brand book's `glass.saturate` isn't applied.
+- There is no true edge refraction (`glass.refraction`). An overlay window can't read the pixels behind it, so the brand book's fallback (blur, tint, edge) is what ships. That matches what the brand book shows on every iPhone.
+- During a shape change, the blurred area snaps between the pill and card shapes, while the drawn pill animates smoothly. If the corners look off mid-animation, say so.
+
+### Try it on your phone
+
+1. Install the new APK and turn the overlay off and on.
+2. Open an app with a bright, busy top, like Maps or a photo, and send a sample Music event. The pill should show a soft blur of the app behind it, with a thin light line along its top edge.
+3. Turn on battery saver. The pill should turn solid. Turn it off again and the glass returns.
+
+## Phase 2, step 3c — Design review against Apple's island guidelines
+
+### What changed
+
+We checked the island against Apple's guidelines for Live Activities and the Dynamic Island (via the apple-design skill) and the prestige-ui skill. Two fixes came out of it:
+
+- **The compact pill keeps the camera hole clear.** Apple splits the compact island into a leading half and a trailing half, with nothing drawn over the camera. Ours used to push the label toward the middle, so long names ran under the hole. Now the app icon and label sit on the left, the time or count sits on the right, and a 28dp gap stays empty in the middle.
+- **The expanded card is only as tall as it needs to be.** Apple's guideline: shrink the card when there's less to show. Messages keep 220dp (title, text, buttons, reply field). Music, timers and calls now open to 172dp.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/ui/RainIsland.kt`: `IslandSize.CameraGap`, `IslandSize.ExpandedHeightShort`, and the new `CompactContent` layout.
+
+### Why
+
+The whole trick of a Dynamic Island is that the camera disappears into the pill. Text under the hole breaks that illusion and is hard to read.
+
+### Where we kept our own way
+
+- **Tap expands, instead of opening the app.** On iPhone, tap opens the app and long-press expands. A tap is easier to hit on a pill this size, and the title row in the expanded card opens the app, so you're always one tap away.
+- **Long-press and swipe up dismiss.** iPhone doesn't let you dismiss a Live Activity from the island; we do, because Android apps can leave notifications behind.
+
+### Try it
+
+Send a sample message with a long sender name. The name should cut off with "…" before the middle of the pill, and the camera should sit in the empty gap.

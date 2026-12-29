@@ -103,6 +103,11 @@ object IslandState {
     fun setOverlayConnected(on: Boolean) = _status.update { it.copy(overlayConnected = on) }
     fun noteSeen(n: SeenNotification) = _status.update { it.copy(lastSeen = n) }
 
+    /** True when the phone allows blur behind windows, so the pill can be glass. */
+    private val _glass = MutableStateFlow(false)
+    val glass: StateFlow<Boolean> = _glass.asStateFlow()
+    fun setGlass(on: Boolean) { _glass.value = on }
+
     fun setArriving(on: Boolean) = _island.update { it.copy(arriving = on) }
 
     // ---- What the island shows ----
