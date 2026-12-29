@@ -4,9 +4,12 @@ import android.accessibilityservice.AccessibilityService
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.app.Dialog
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
@@ -21,9 +24,12 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.rainisland.island.IslandState
+import app.rainisland.island.Shape
 import app.rainisland.island.motion.MotionTokens
+import app.rainisland.island.ui.Glass
 import app.rainisland.island.ui.IslandSize
 import app.rainisland.island.ui.RainIsland
+import java.util.function.Consumer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,12 +56,12 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
 
     private lateinit var windowManager: WindowManager
-    private var islandView: ComposeView? = null
+    private var dialog: Dialog? = null
     private var entrance: ValueAnimator? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // The window is only as big as the pill (plus its touch margin), so touches
-    // anywhere else go straight to the app underneath.
+    // The window is only as big as the pill, so touches anywhere else go
+    // straight to the app underneath.
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -89,14 +95,84 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         val cameraY = params.y
         val animate = ValueAnimator.areAnimatorsEnabled()
         if (animate) params.y = middleOfScreenY()
-        windowManager.addView(view, params)
-        islandView = view
+        dialog = islandWindow(view).also { it.show() }
+        applyParams()
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         IslandState.setOverlayConnected(true)
         if (animate) travelTo(cameraY)
         followPositionNudges()
         followReplyField()
+        followGlass()
     }
+
+    /**
+     * The island's window. It is a Dialog only because Android exposes
+     * background blur (Window.setBackgroundBlurRadius) on Window objects, and a
+     * Dialog is the simplest way for a service to own one. It never acts like a
+     * dialog: it can't be cancelled, doesn't dim, and doesn't take focus.
+     */
+    private fun islandWindow(content: ComposeView): Dialog =
+        Dialog(this, android.R.style.Theme_Translucent_NoTitleBar).apply {
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+            setContentView(content)
+            window?.run {
+                setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+                clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                // The pill draws over the status bar on purpose; don't pad it away from it.
+                setDecorFitsSystemWindows(false)
+                setBackgroundDrawable(glassShape(pill = true))
+                attributes = params
+            }
+        }
+
+    private fun applyParams() {
+        val window = dialog?.window ?: return
+        window.attributes = params
+        window.setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    /**
+     * The blur follows the window background's outline. A pill radius larger
+     * than the window is clamped to a perfect pill at every size; the expanded
+     * card uses its own corner radius.
+     */
+    private fun glassShape(pill: Boolean) = GradientDrawable().apply {
+        setColor(Color.TRANSPARENT)
+        cornerRadius = if (pill) 9_999f else IslandSize.ExpandedRadius.value * resources.displayMetrics.density
+    }
+
+    /**
+     * Liquid glass, from the brand book: a light blur of what's behind the pill.
+     * Android turns cross-window blur off in battery saver and on some
+     * settings; then the island falls back to solid Night, as the brand book asks.
+     */
+    private fun followGlass() {
+        val update = { enabled: Boolean ->
+            IslandState.setGlass(enabled)
+            dialog?.window?.setBackgroundBlurRadius(if (enabled) glassBlurPx() else 0)
+        }
+        update(windowManager.isCrossWindowBlurEnabled)
+        windowManager.addCrossWindowBlurEnabledListener(mainExecutor, blurListener(update))
+        scope.launch {
+            IslandState.island
+                .map { it.shape == Shape.Expanded && !it.arriving }
+                .distinctUntilChanged()
+                .collect { expanded ->
+                    val window = dialog?.window ?: return@collect
+                    window.setBackgroundDrawable(glassShape(pill = !expanded))
+                    window.setBackgroundBlurRadius(if (IslandState.glass.value) glassBlurPx() else 0)
+                }
+        }
+    }
+
+    private var blurConsumer: Consumer<Boolean>? = null
+
+    private fun blurListener(update: (Boolean) -> Unit): Consumer<Boolean> =
+        Consumer<Boolean> { update(it) }.also { blurConsumer = it }
+
+    /** glass.blur on mobile: 4 to 8 px. 6 dp keeps it clear, not frosted. */
+    private fun glassBlurPx() = (Glass.BlurDp * resources.displayMetrics.density).roundToInt()
 
     /**
      * The window normally never takes focus, so the app underneath keeps the
@@ -105,7 +181,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private fun followReplyField() {
         scope.launch {
             IslandState.island.map { it.replying }.distinctUntilChanged().drop(1).collect { replying ->
-                val view = islandView ?: return@collect
+                if (dialog == null) return@collect
                 params.flags = if (replying) {
                     params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
                 } else {
@@ -116,7 +192,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
                 } else {
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
                 }
-                windowManager.updateViewLayout(view, params)
+                applyParams()
             }
         }
     }
@@ -125,10 +201,10 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private fun followPositionNudges() {
         scope.launch {
             IslandState.offsetDp.drop(1).collect {
-                val view = islandView ?: return@collect
+                if (dialog == null) return@collect
                 entrance?.cancel()
                 placeAtCamera()
-                windowManager.updateViewLayout(view, params)
+                applyParams()
             }
         }
     }
@@ -145,9 +221,9 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
             duration = MotionTokens.EntranceMs
             interpolator = PathInterpolator(0.19f, 1f, 0.22f, 1f) // MotionTokens.Expo
             addUpdateListener {
-                val view = islandView ?: return@addUpdateListener
+                if (dialog == null) return@addUpdateListener
                 params.y = it.animatedValue as Int
-                windowManager.updateViewLayout(view, params)
+                applyParams()
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -161,17 +237,17 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     /** Top of the window when the compact pill is centered on the screen. */
     private fun middleOfScreenY(): Int {
         val density = resources.displayMetrics.density
-        val height = (IslandSize.CompactHeight.value + 2 * IslandSize.TouchMargin.value) * density
+        val height = IslandSize.CompactHeight.value * density
         return ((windowManager.currentWindowMetrics.bounds.height() - height) / 2).roundToInt()
     }
 
     /** Rotation or a resolution change moves the camera, so line up again. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val view = islandView ?: return
+        if (dialog == null) return
         entrance?.cancel()
         placeAtCamera()
-        windowManager.updateViewLayout(view, params)
+        applyParams()
     }
 
     /**
@@ -181,7 +257,6 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private fun placeAtCamera() {
         val metrics = windowManager.currentWindowMetrics
         val density = resources.displayMetrics.density
-        val margin = IslandSize.TouchMargin.value * density
         val restHeight = IslandSize.RestHeight.value * density
         val camera = metrics.windowInsets.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }
         val nudge = IslandState.offsetDp.value * density
@@ -191,7 +266,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
             // find the center from the top edge and the width, not the height.
             val cameraCenterY = camera.top + camera.width() / 2f
             params.x = camera.centerX() - metrics.bounds.width() / 2
-            params.y = (cameraCenterY - restHeight / 2 - margin + nudge).roundToInt().coerceAtLeast(0)
+            params.y = (cameraCenterY - restHeight / 2 + nudge).roundToInt().coerceAtLeast(0)
         } else {
             // No cutout at the top (for example in landscape): sit just below the top edge.
             params.x = 0
@@ -212,11 +287,13 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     }
 
     private fun removeIsland() {
+        blurConsumer?.let { windowManager.removeCrossWindowBlurEnabledListener(it) }
+        blurConsumer = null
         entrance?.cancel()
         entrance = null
         IslandState.setArriving(false)
-        islandView?.let { windowManager.removeView(it) }
-        islandView = null
+        dialog?.dismiss()
+        dialog = null
         IslandState.setOverlayConnected(false)
     }
 

@@ -2,6 +2,13 @@ package app.rainisland.island.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -63,17 +70,36 @@ import app.rainisland.island.motion.MotionTokens
 import kotlinx.coroutines.delay
 
 /** Sizes of the pill. Every shape is at least 40 dp tall so it is easy to hit with a thumb. */
+/**
+ * Liquid glass, from the Vitor Hesse brand book (chapter 07), with its mobile
+ * values: a light blur, a Midnight tint as the legibility control, and one thin
+ * specular line on the top edge. No thick borders, no rainbow fringes.
+ */
+object Glass {
+    /** glass.blur on mobile is 4 to 8 px; this keeps it clear rather than frosted. */
+    const val BlurDp = 6f
+
+    /** glass.tint, dark: Midnight 20 to 35%, plus about 8 points on mobile. Used at rest. */
+    const val RestTint = 0.40f
+
+    /**
+     * With text on it the tint goes up, never the blur: "if contrast fails,
+     * raise the tint". This keeps Fog text readable over bright apps.
+     */
+    const val ContentTint = 0.68f
+
+    /** glass.edge: a 1 px inner top highlight, white 45 to 90%. */
+    const val EdgeAlpha = 0.6f
+}
+
 object IslandSize {
-    val RestWidth = 124.dp
-    val RestHeight = 40.dp
+    val RestWidth = 132.dp
+    val RestHeight = 44.dp
     val CompactWidth = 260.dp
     val CompactHeight = 52.dp
     val ExpandedMaxWidth = 380.dp
     val ExpandedHeight = 220.dp
     val ExpandedRadius = 40.dp
-
-    /** Invisible margin around the pill that still counts as a tap on it. */
-    val TouchMargin = 12.dp
 
     /** How far a swipe up has to travel to dismiss. */
     val SwipeToDismiss = 24.dp
@@ -107,6 +133,20 @@ fun RainIsland() {
         if (ui.shape == Shape.Expanded && !ui.arriving) IslandSize.ExpandedRadius else targetHeight / 2,
         spec,
         label = "radius",
+    )
+
+    // Glass when the phone allows blur behind windows; solid Midnight otherwise,
+    // as the brand book asks when transparency isn't available.
+    val glass by IslandState.glass.collectAsState()
+    val showsText = ui.arriving || (ui.current != null && ui.shape != Shape.Rest)
+    val tint by animateFloatAsState(
+        when {
+            !glass -> 1f
+            showsText -> Glass.ContentTint
+            else -> Glass.RestTint
+        },
+        tween(MotionTokens.ShapeChangeMs, easing = MotionTokens.Out),
+        label = "tint",
     )
 
     // A new message shows for a moment, then the pill shrinks back to rest.
@@ -144,13 +184,13 @@ fun RainIsland() {
                     onVerticalDrag = { change, dy -> dragged += dy; change.consume() },
                 )
             }
-            .padding(IslandSize.TouchMargin),
     ) {
         Box(
             Modifier
                 .size(width, height)
                 .clip(RoundedCornerShape(radius))
-                .background(Brand.Midnight)
+                .background(Brand.Midnight.copy(alpha = tint))
+                .glassEdge(enabled = glass, radius = radius)
                 .border(ring, Brand.MistDark, RoundedCornerShape(radius)),
         ) {
             AnimatedContent(
@@ -173,6 +213,24 @@ fun RainIsland() {
         }
     }
 }
+
+/** glass.edge: one thin specular line along the top, fading out down the sides. */
+private fun Modifier.glassEdge(enabled: Boolean, radius: Dp): Modifier =
+    if (!enabled) this else drawWithContent {
+        drawContent()
+        val stroke = 1.dp.toPx()
+        val r = radius.toPx().coerceAtMost(size.minDimension / 2)
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = Glass.EdgeAlpha),
+                0.35f to Color.White.copy(alpha = 0f),
+            ),
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(width = stroke),
+        )
+    }
 
 /** What the pill says while it travels to the camera. */
 @Composable
