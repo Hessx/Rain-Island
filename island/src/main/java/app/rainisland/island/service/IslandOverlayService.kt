@@ -25,6 +25,12 @@ import app.rainisland.island.motion.MotionTokens
 import app.rainisland.island.ui.IslandSize
 import app.rainisland.island.ui.RainIsland
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * Owns the island's window. Rain island uses the accessibility service only for
@@ -44,6 +50,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private lateinit var windowManager: WindowManager
     private var islandView: ComposeView? = null
     private var entrance: ValueAnimator? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // The window is only as big as the pill (plus its touch margin), so touches
     // anywhere else go straight to the app underneath.
@@ -70,6 +77,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
 
     override fun onServiceConnected() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        IslandState.loadOffset(this)
         placeAtCamera()
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@IslandOverlayService)
@@ -84,6 +92,19 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         IslandState.setOverlayConnected(true)
         if (animate) travelTo(cameraY)
+        followPositionNudges()
+    }
+
+    /** Move the pill as soon as the up/down nudge in the app changes. */
+    private fun followPositionNudges() {
+        scope.launch {
+            IslandState.offsetDp.drop(1).collect {
+                val view = islandView ?: return@collect
+                entrance?.cancel()
+                placeAtCamera()
+                windowManager.updateViewLayout(view, params)
+            }
+        }
     }
 
     /**
@@ -137,13 +158,18 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         val margin = IslandSize.TouchMargin.value * density
         val restHeight = IslandSize.RestHeight.value * density
         val camera = metrics.windowInsets.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }
+        val nudge = IslandState.offsetDp.value * density
         if (camera != null) {
+            // The camera is a round hole, so its width is its diameter. Some
+            // phones report a cutout rectangle taller than the hole itself, so
+            // find the center from the top edge and the width, not the height.
+            val cameraCenterY = camera.top + camera.width() / 2f
             params.x = camera.centerX() - metrics.bounds.width() / 2
-            params.y = (camera.exactCenterY() - restHeight / 2 - margin).roundToInt().coerceAtLeast(0)
+            params.y = (cameraCenterY - restHeight / 2 - margin + nudge).roundToInt().coerceAtLeast(0)
         } else {
             // No cutout at the top (for example in landscape): sit just below the top edge.
             params.x = 0
-            params.y = (8 * density).roundToInt()
+            params.y = (8 * density + nudge).roundToInt().coerceAtLeast(0)
         }
     }
 
@@ -153,6 +179,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        scope.cancel()
         removeIsland()
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         super.onDestroy()

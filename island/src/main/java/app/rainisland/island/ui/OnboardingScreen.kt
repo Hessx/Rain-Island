@@ -133,6 +133,41 @@ fun OnboardingScreen() {
             last = status.lastSeen?.let { "${it.app} · ${it.title}" },
         )
         TryIsland(enabled = status.overlayConnected)
+        if (status.overlayConnected) PositionNudge()
+    }
+}
+
+/** Moves the pill up or down 2 dp at a time, in case it doesn't sit exactly on the camera. */
+@Composable
+private fun PositionNudge() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    val offset by IslandState.offsetDp.collectAsStateWithLifecycle()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.surface)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Line up with the camera", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface, modifier = Modifier.weight(1f))
+            Text(
+                when {
+                    offset == 0 -> "Centered"
+                    offset < 0 -> "${-offset} dp up"
+                    else -> "$offset dp down"
+                },
+                fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = c.onSurfaceVariant,
+            )
+        }
+        Text("Move the pill until the camera sits in its middle.", fontSize = 15.sp, color = c.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DemoButton("Higher", Modifier.weight(1f)) { IslandState.setOffset(ctx, offset - 2) }
+            DemoButton("Lower", Modifier.weight(1f)) { IslandState.setOffset(ctx, offset + 2) }
+            DemoButton("Reset", Modifier.weight(1f)) { IslandState.setOffset(ctx, 0) }
+        }
     }
 }
 

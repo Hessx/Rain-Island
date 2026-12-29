@@ -1,5 +1,6 @@
 package app.rainisland.island
 
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +61,26 @@ object IslandState {
 
     private val _island = MutableStateFlow(IslandUi())
     val island: StateFlow<IslandUi> = _island.asStateFlow()
+
+    /**
+     * How far to move the pill up (negative) or down (positive) from where the
+     * camera cutout says it should be, in dp. Saved on the phone.
+     */
+    private val _offsetDp = MutableStateFlow(0)
+    val offsetDp: StateFlow<Int> = _offsetDp.asStateFlow()
+    const val MaxOffsetDp = 24
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("island", Context.MODE_PRIVATE)
+
+    fun loadOffset(ctx: Context) {
+        _offsetDp.value = prefs(ctx).getInt("offset_dp", 0)
+    }
+
+    fun setOffset(ctx: Context, dp: Int) {
+        val v = dp.coerceIn(-MaxOffsetDp, MaxOffsetDp)
+        prefs(ctx).edit().putInt("offset_dp", v).apply()
+        _offsetDp.value = v
+    }
 
     fun setListenerConnected(on: Boolean) = _status.update { it.copy(listenerConnected = on) }
     fun setOverlayConnected(on: Boolean) = _status.update { it.copy(overlayConnected = on) }
