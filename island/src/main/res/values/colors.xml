@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night and Midnight, from the Vitor Hesse brand book v2.2. -->
+    <color name="night">#1B2340</color>
+    <color name="midnight">#0F0F12</color>
+</resources>

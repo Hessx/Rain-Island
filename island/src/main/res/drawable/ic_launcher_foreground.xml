@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rain mark: three uneven strokes leaning about 12 degrees. Vitor Hesse brand book v2.2. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="37" android:translateY="30" android:scaleX="0.092" android:scaleY="0.092">
+        <path android:pathData="M47.41,107.88L108.12,402.94" android:strokeColor="#FFECECEF" android:strokeWidth="50" android:strokeLineCap="round" />
+        <path android:pathData="M146.29,60.11L222.47,475.65" android:strokeColor="#FFECECEF" android:strokeWidth="50" android:strokeLineCap="round" />
+        <path android:pathData="M269.06,140.35L323.41,374" android:strokeColor="#FFECECEF" android:strokeWidth="50" android:strokeLineCap="round" />
+    </group>
+</vector>

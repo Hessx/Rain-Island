@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Rain-island"
 include(":app")
+include(":island")

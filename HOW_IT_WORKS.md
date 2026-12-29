@@ -88,3 +88,61 @@ Install a build using the steps in the README. After Rain-island is the home app
 - Long-press an app. It appears on the dock, and a message says it was pinned. Long-press it again to remove it. Pinning a sixth app says the dock is full.
 - Press Back, or drag the handle at the top of the drawer down. You return to the clock, and the search text is cleared.
 - Pull down the notification shade and confirm Settings still opens, including the control that sets the home app back to One UI Home.
+
+## Phase 2, step 1 — The island app and its permissions
+
+### What was built
+
+A second app, **Rain Island**, lives in the `island/` folder next to the launcher. It installs on its own and runs alongside whichever home screen you use. This step has no island on screen yet. It has a setup screen that walks you through the four permissions the island needs, and two services that will feed and draw the island in the next steps.
+
+The setup screen shows four cards:
+
+1. **Allow restricted settings.** Android blocks the next two permissions for apps that don't come from the Play Store. The button opens App info, where the ⋮ menu has *Allow restricted settings*.
+2. **Notification access.** Lets the app read notifications. Nothing leaves the phone.
+3. **Island overlay.** Turns on the accessibility service, which is used only for its window type. It reads no screen content.
+4. **Keep it running.** Asks One UI to stop putting the app to sleep.
+
+Each card turns to "Done" when you come back from Settings with the permission granted. Below them, a line shows the last notification the app saw, so you can check that the listener works.
+
+### How it works
+
+- `RainNotificationListener` is Android's `NotificationListenerService`. When a notification arrives it reads the app name and title and stores them in `IslandState`. Group summaries are skipped because they repeat their children.
+- `IslandOverlayService` is an `AccessibilityService`. Step 2 will use it to add the island window. For now it only reports that it is connected.
+- `IslandState` is one shared object with a `StateFlow`. Both services write to it, and the screens read from it.
+- `Permissions` checks each permission and builds the Intent that opens the right Settings page.
+- The setup screen checks the permissions again every time the app returns to the front, using `LifecycleResumeEffect`.
+
+### Files
+
+- `island/build.gradle.kts`: the second app, with the same SDK levels as the launcher
+- `island/src/main/AndroidManifest.xml`: the two services and their permissions
+- `island/src/main/res/xml/island_accessibility.xml`: says the service reads no window content
+- `island/src/main/java/app/rainisland/island/IslandState.kt`: shared state
+- `island/src/main/java/app/rainisland/island/Permissions.kt`: checks and Settings shortcuts
+- `island/src/main/java/app/rainisland/island/service/RainNotificationListener.kt`: reads notifications
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`: will own the island window
+- `island/src/main/java/app/rainisland/island/ui/OnboardingScreen.kt`: the setup screen
+- `island/src/main/java/app/rainisland/island/ui/Theme.kt`: colors from the Vitor Hesse brand book v2.2
+- `island/src/main/java/app/rainisland/island/motion/MotionTokens.kt`: island durations and easings
+- `.github/workflows/build.yml`: builds both debug APKs on every push
+
+### Why this approach
+
+- **A separate app, as the brief asks.** The island keeps working if you switch back to One UI Home, and a crash in one app can't take down the other. Keeping it in the same repo means both apps share the Gradle setup.
+- **An accessibility overlay instead of "draw over other apps".** Android always draws the status bar above normal overlay windows, so only the accessibility window type can sit around the camera. The cost is Play review: Play limits this API to accessibility tools. That is fine for sideloading and a closed test, and needs a decision before a public release.
+- **The brand book's motion.** Shape changes use `ease.settle` at 300 ms (`dur.quick`): weight, barely any overshoot. Values live in `MotionTokens.kt`, next to the launcher's own tokens file.
+- **No background polling.** Android calls the listener when something changes, so the app does no work while nothing happens.
+
+### Known limitations
+
+- There is no island on screen yet. That is step 2.
+- "Allow restricted settings" can't be checked directly. The card counts as done once either of the next two permissions is on, since neither can be turned on without it.
+- The app uses the system serif and sans-serif fonts for now. Geist and Fraunces come in a later step.
+- Debug builds only. Release signing waits for the Play upload key.
+
+### Try it on your phone
+
+1. Install the island APK from the latest **Build APKs** run in the GitHub Actions tab (artifact `rain-island-island-debug`), or run the `island` configuration from Android Studio.
+2. Open **Rain Island** and follow the cards from top to bottom. Each card turns to "Done" when you come back.
+3. Send yourself a message. The last line of the screen should show that app's name and the title within a second.
+4. Restart the phone and open the app again. Notification access and the overlay should still say "Done".
