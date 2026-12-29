@@ -146,3 +146,57 @@ Each card turns to "Done" when you come back from Settings with the permission g
 2. Open **Rain Island** and follow the cards from top to bottom. Each card turns to "Done" when you come back.
 3. Send yourself a message. The last line of the screen should show that app's name and the title within a second.
 4. Restart the phone and open the app again. Notification access and the overlay should still say "Done".
+
+## Phase 2, step 2 — The pill around the camera
+
+### What was built
+
+Once the island overlay is on, a black pill sits around the front camera, above every app. It has three shapes:
+
+- **Rest:** 124 × 40 dp, wrapped around the camera. Empty for now.
+- **Compact:** 260 × 52 dp. The app's colored dot and a name on the left, a short detail on the right. A message stays compact for 4 seconds, then shrinks back to rest. Music, timers and calls stay compact until you clear them, with a small pink dot that means "live".
+- **Expanded:** up to 380 × 220 dp. Title, text, a progress bar for music, a live countdown for timers, and two 48 dp buttons. The main action is Rainlight.
+
+Tap the pill to expand it, tap again to close it, and long-press to clear it. Taps within 12 dp around the pill still count, so you don't have to hit it exactly.
+
+The pill only shows sample content in this step. The setup screen has a **Try the island** card with Message, Music, Timer, Call and Clear buttons. Real notifications arrive in step 3.
+
+### How it works
+
+- `IslandOverlayService` adds one window of type `TYPE_ACCESSIBILITY_OVERLAY` when the service connects, and removes it when the service stops. It gives Compose the lifecycle that a service doesn't have on its own.
+- The window is only as big as the pill plus its touch margin (`WRAP_CONTENT`, `FLAG_NOT_FOCUSABLE`, `FLAG_NOT_TOUCH_MODAL`), so touches anywhere else go to the app underneath.
+- **Lining up with the camera:** the service reads the camera's rectangle from the display cutout and centers the resting pill on it. The top edge stays fixed, so the pill grows sideways and downward. On rotation it lines up again. With no cutout at the top, as in landscape, it sits 8 dp below the top edge.
+- `IslandState.island` holds the current shape and event. `show()`, `toggleExpanded()`, `settle()` and `dismiss()` are the only ways to change it.
+- `RainIsland` animates width, height and corner radius separately, each with `ease.settle` over 300 ms. The content fades in 120 ms later, so text never appears inside a pill that's still too small for it.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`: the window, its position, and the Compose lifecycle
+- `island/src/main/java/app/rainisland/island/ui/RainIsland.kt`: the pill, its three shapes, and its sizes (`IslandSize`)
+- `island/src/main/java/app/rainisland/island/IslandState.kt`: shapes, events, and the four state changes
+- `island/src/main/java/app/rainisland/island/DemoEvents.kt`: the sample message, song, timer and call
+- `island/src/main/java/app/rainisland/island/motion/MotionTokens.kt`: adds the content fade and the 4 second hold
+- `island/src/main/java/app/rainisland/island/ui/OnboardingScreen.kt`: the Try the island card
+
+### Why this approach
+
+- **One window that resizes with the pill.** A full-width window would block touches on the status bar. A window sized to the pill leaves the rest of the screen alone.
+- **Grow from a fixed top edge.** The camera stays inside the pill in every shape, and your thumb always finds the pill in the same place.
+- **Separate width, height and radius animations.** Animating them on one curve looks like stretching. With separate animations, the corners stay round while the pill grows.
+- **A 4 second hold for messages.** That's long enough to read a name and "1 new" without the pill covering the top of the screen for long. The message stays one tap away afterwards.
+
+### Known limitations
+
+- Content is sample data, and the buttons don't do anything yet. That's step 3.
+- The pill doesn't hide during fullscreen video or games yet. That's step 4.
+- Resizing a window on every animation frame can stutter on a busy phone. If it does, step 4 can switch to a fixed window with a touch region.
+- Size settings and the size slider come in step 4.
+
+### Try it on your phone
+
+1. Install the new island APK and open **Rain Island**. If the island overlay was already on, turn it off and on again in **Acessibilidade → Aplicativos instalados → Rain Island** so the new version starts.
+2. A black pill should sit around the camera. Check that it's centered on the hole.
+3. In **Try the island**, tap **Message**. The pill grows sideways and down, shows "Ana · 1 new", and shrinks back after about 4 seconds.
+4. Tap **Music**, then tap the pill. It opens to a card with a progress bar and two buttons. Tap it again and it goes back to compact. Long-press to clear it.
+5. Tap **Timer** and watch the countdown in the compact pill.
+6. Open any app and tap near the top of the screen, away from the pill. The app should get the tap.

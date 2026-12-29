@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rainisland.island.Permissions
 import app.rainisland.island.motion.MotionTokens
+import app.rainisland.island.DemoEvents
 import app.rainisland.island.IslandState
 
 private data class SetupStep(
@@ -118,7 +119,7 @@ fun OnboardingScreen() {
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            if (remaining == 0) "Every permission is on. The island itself arrives in the next build."
+            if (remaining == 0) "Every permission is on. Try the island with the buttons below."
             else "$remaining left. Each one opens the right Settings page, then come back here.",
             fontSize = 17.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -128,10 +129,59 @@ fun OnboardingScreen() {
             connected = status.listenerConnected,
             last = status.lastSeen?.let { "${it.app} · ${it.title}" },
         )
+        TryIsland(enabled = status.overlayConnected)
     }
 }
 
-/** A static preview of the resting pill. Step 2 animates it for real. */
+/** Sample events, so the island can be tried before real notifications are wired up. */
+@Composable
+private fun TryIsland(enabled: Boolean) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.surface)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Try the island", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        Text(
+            if (enabled) "Send a sample to the pill. Tap the pill to open it, tap again to close, long-press to clear."
+            else "Turn on the island overlay (step 3) and the pill appears around the camera.",
+            fontSize = 15.sp,
+            color = c.onSurfaceVariant,
+        )
+        if (enabled) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoButton("Message", Modifier.weight(1f)) { IslandState.show(DemoEvents.message()) }
+                DemoButton("Music", Modifier.weight(1f)) { IslandState.show(DemoEvents.music()) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoButton("Timer", Modifier.weight(1f)) { IslandState.show(DemoEvents.timer()) }
+                DemoButton("Call", Modifier.weight(1f)) { IslandState.show(DemoEvents.call()) }
+            }
+            DemoButton("Clear", Modifier.fillMaxWidth()) { IslandState.dismiss() }
+        }
+    }
+}
+
+@Composable
+private fun DemoButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .border(1.dp, c.outline, RoundedCornerShape(50))
+            .clickableRole(onClick)
+            .heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** A small preview of the resting pill at the top of the setup screen. */
 @Composable
 private fun PillPreview(ready: Boolean) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

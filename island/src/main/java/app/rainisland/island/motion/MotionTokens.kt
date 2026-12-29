@@ -14,6 +14,17 @@ object MotionTokens {
     /** dur.quick: the island changing shape (rest, compact, expanded). */
     const val ShapeChangeMs = 300
 
+    /** Content inside the island fades in after the shape has mostly landed. */
+    const val ContentFadeMs = 180
+    const val ContentDelayMs = 120
+
+    /**
+     * How long a new message stays in the compact pill before it shrinks back.
+     * Long enough to read a name and "1 new" at a glance; the message stays
+     * one tap away afterwards. Live events (music, timer, call) ignore this.
+     */
+    const val CompactHoldMs = 4_000L
+
     /** ease.settle, back.out(1.1): weight, barely any overshoot. Used for shape changes. */
     val Settle = CubicBezierEasing(0.34f, 1.18f, 0.64f, 1f)
 
