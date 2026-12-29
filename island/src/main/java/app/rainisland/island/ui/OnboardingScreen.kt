@@ -214,6 +214,12 @@ private fun ScoresCard() {
             s.key, { s = s.copy(key = it); saved = false }, Modifier.fillMaxWidth(),
             label = { Text("football-data.org key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
         )
+        Text("Counter-Strike", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        OutlinedTextField(s.esportsTeam, { s = s.copy(esportsTeam = it); saved = false }, Modifier.fillMaxWidth(), label = { Text("Team") }, singleLine = true)
+        OutlinedTextField(
+            s.esportsKey, { s = s.copy(esportsKey = it); saved = false }, Modifier.fillMaxWidth(),
+            label = { Text("PandaScore token") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        )
         DemoButton(if (saved) "Saved" else "Save", Modifier.fillMaxWidth()) { ScoreSettings.save(ctx, s); saved = true }
     }
 }

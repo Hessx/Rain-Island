@@ -20,15 +20,29 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** What you follow. Typed into the app and kept on the phone, never in the repo or the APK. */
-data class ScoreSettings(val key: String, val team: String) {
+data class ScoreSettings(
+    val key: String,
+    val team: String,
+    /** Your own free PandaScore token, for Counter-Strike. */
+    val esportsKey: String = "",
+    val esportsTeam: String = "",
+) {
     companion object {
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("scores", Context.MODE_PRIVATE)
-        fun load(ctx: Context) = prefs(ctx).run { ScoreSettings(getString("key", "").orEmpty(), getString("team", "").orEmpty()) }
+        fun load(ctx: Context) = prefs(ctx).run {
+            ScoreSettings(
+                getString("key", "").orEmpty(), getString("team", "").orEmpty(),
+                getString("esports_key", "").orEmpty(), getString("esports_team", "").orEmpty(),
+            )
+        }
         /** Goes up with every save, so the watcher checks right away. */
         internal val saves = MutableStateFlow(0)
 
         fun save(ctx: Context, s: ScoreSettings) {
-            prefs(ctx).edit().putString("key", s.key.trim()).putString("team", s.team.trim()).apply()
+            prefs(ctx).edit()
+                .putString("key", s.key.trim()).putString("team", s.team.trim())
+                .putString("esports_key", s.esportsKey.trim()).putString("esports_team", s.esportsTeam.trim())
+                .apply()
             saves.update { it + 1 }
         }
     }

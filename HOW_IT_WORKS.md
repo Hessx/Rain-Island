@@ -443,3 +443,32 @@ You tried three variations in a prototype and picked **Spring morph**: one solid
 - The ride wording is a first guess. Record real notifications with the **Record rides and orders** card, then correct `TripParser`.
 - Earbuds show one percentage. Left, right and case need Moondrop's own protocol.
 - The earbud battery message is not a documented Android feature.
+
+## Phase 2, step 5b — Following a Counter-Strike team
+
+### What changed
+
+Besides one football team, the island can now follow one Counter-Strike team (for example FURIA). It uses PandaScore's free plan, so it shows **that the match is live, which map is being played and how many maps each side has won**. It doesn't show the round-by-round score, because PandaScore only sells that on a paid plan.
+
+### How to set it up
+
+1. Make a free account at pandascore.co and copy your token.
+2. In Rain Island, under **Live scores → Counter-Strike**, type the team name (`FURIA`) and paste the token. Tap **Save**.
+
+The token stays on the phone, like the football key. It is never in the code, the repo or the APK.
+
+### How it works
+
+`EsportsWatcher` asks PandaScore for running CS matches (`/csgo/matches/running`) once a minute during a match and every 15 minutes otherwise, only while the screen is on. It picks the match where one side's name contains your team, or matches its short name. Maps won come from the match's `results`. If PandaScore leaves them out, the card shows "vs" instead of a made-up 0 – 0. The football card now does the same.
+
+### Files
+
+- `service/EsportsWatcher.kt`: new.
+- `service/ScoreWatcher.kt`: `ScoreSettings` holds the PandaScore token and team too.
+- `IslandState.kt`: `Extra.Match` scores can be missing.
+- `ui/IslandCards.kt`, `ui/OnboardingScreen.kt`, `service/IslandOverlayService.kt`.
+
+### Limitations
+
+- Not yet tested against PandaScore. The fields and how quickly maps update will be checked during the first real FURIA match.
+- PandaScore's free plan may not list every tournament.

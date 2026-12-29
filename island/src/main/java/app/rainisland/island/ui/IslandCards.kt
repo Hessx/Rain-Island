@@ -134,7 +134,7 @@ internal fun MatchCard(e: IslandEvent, m: Extra.Match) {
     Column(CardPadding, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Team(m.home, Modifier.weight(1f))
-            Text("${m.homeGoals} – ${m.awayGoals}", color = IslandStyle.Text, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            Text(if (m.homeGoals != null && m.awayGoals != null) "${m.homeGoals} – ${m.awayGoals}" else "vs", color = IslandStyle.Text, fontSize = 38.sp, fontWeight = FontWeight.Bold)
             Team(m.away, Modifier.weight(1f))
         }
         Text(m.clock, color = IslandStyle.accent(e.kind), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

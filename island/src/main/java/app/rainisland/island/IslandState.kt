@@ -33,7 +33,8 @@ data class Playback(val positionMs: Long, val durationMs: Long, val speed: Float
 
 /** Data only some cards need. */
 sealed interface Extra {
-    data class Match(val home: String, val away: String, val homeGoals: Int, val awayGoals: Int, val clock: String) : Extra
+    /** A football score, or maps won in a CS match. A missing score stays null: never a made-up 0. */
+    data class Match(val home: String, val away: String, val homeGoals: Int?, val awayGoals: Int?, val clock: String) : Extra
     /** Battery percentages. Null means the device doesn't report it, so the card leaves it out. */
     data class Device(val single: Int? = null, val left: Int? = null, val right: Int? = null, val case: Int? = null) : Extra
 }

@@ -67,6 +67,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private var entrance: ValueAnimator? = null
     private var watchingLock = false
     private var scores: Job? = null
+    private var esports: Job? = null
     private val landscape = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -117,6 +118,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         followOrientation()
         RainTimer.restore(this)
         if (scores == null) scores = ScoreWatcher(this, scope).start()
+        if (esports == null) esports = EsportsWatcher(this, scope).start()
     }
 
     // ---- When to hide, and when to keep quiet ----
