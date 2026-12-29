@@ -8,7 +8,7 @@ git clone https://github.com/Hessx/Rain-Island.git
 
 Rain-island is an open source Android home screen for a Galaxy S26 Ultra. It is a daily-use stand-in for One UI Home: your own search bar, the apps installed on the phone, and a dock you pin yourself. The phone stays unrooted and the bootloader stays locked.
 
-This build is version 0.1.0, the first launcher slice. Phase 2, an island near the camera cutout, is a second app in `island/`. Its first step is a setup screen for the permissions the island needs. The island itself comes next.
+This build is version 0.1.0. Phase 2, the island around the camera, is a second app in `island/`. It shows messages, calls, music, rides, deliveries, matches, timers and batteries. Its setup screen covers the permissions.
 
 ## What you can do
 

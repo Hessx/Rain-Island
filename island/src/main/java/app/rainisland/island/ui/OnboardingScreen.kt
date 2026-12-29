@@ -1,6 +1,10 @@
 package app.rainisland.island.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,14 +41,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rainisland.island.Permissions
 import app.rainisland.island.motion.MotionTokens
 import app.rainisland.island.DemoEvents
 import app.rainisland.island.IslandState
+import app.rainisland.island.service.RainTimer
+import app.rainisland.island.service.RideLog
+import app.rainisland.island.service.ScoreSettings
 
 private data class SetupStep(
     val title: String,
@@ -77,7 +88,7 @@ fun OnboardingScreen() {
         ),
         SetupStep(
             "Notification access",
-            "Lets Rain island read the notifications it shows. Nothing leaves your phone.",
+            "Lets Rain island read the notifications it shows. They never leave your phone.",
             done = notif,
             action = "Turn on",
             intent = Permissions.notificationAccessSettings(),
@@ -134,6 +145,99 @@ fun OnboardingScreen() {
         )
         TryIsland(enabled = status.overlayConnected)
         if (status.overlayConnected) PositionNudge()
+        TimerCard()
+        EarbudsCard()
+        ScoresCard()
+        RideLogCard()
+    }
+}
+
+/** Starts Rain Island's own timer. Clock app timers show in the island by themselves. */
+@Composable
+private fun TimerCard() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    var pending by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pending?.let { (minutes, label) -> RainTimer.start(ctx, minutes, label) }
+    }
+    val start = { minutes: Int, label: String ->
+        pending = minutes to label
+        ask.launch(Manifest.permission.POST_NOTIFICATIONS) // Answers at once if already allowed.
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Start a timer", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DemoButton("5 min", Modifier.weight(1f)) { start(5, "Timer") }
+            DemoButton("Focus 25", Modifier.weight(1f)) { start(25, "Focus") }
+            DemoButton("Break 5", Modifier.weight(1f)) { start(5, "Break") }
+        }
+    }
+}
+
+/** Optional: only needed for the earbud battery. */
+@Composable
+private fun EarbudsCard() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    val permission = Manifest.permission.BLUETOOTH_CONNECT
+    var allowed by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    if (allowed) return
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Earbud battery", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        Text("Shows the battery when your earbuds connect.", fontSize = 15.sp, color = c.onSurfaceVariant)
+        DemoButton("Allow Bluetooth", Modifier.fillMaxWidth()) { ask.launch(permission) }
+    }
+}
+
+/** The team to follow, and your own free key from football-data.org. */
+@Composable
+private fun ScoresCard() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    var s by remember { mutableStateOf(ScoreSettings.load(ctx)) }
+    var saved by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Live scores", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        OutlinedTextField(s.team, { s = s.copy(team = it); saved = false }, Modifier.fillMaxWidth(), label = { Text("Team") }, singleLine = true)
+        OutlinedTextField(
+            s.key, { s = s.copy(key = it); saved = false }, Modifier.fillMaxWidth(),
+            label = { Text("football-data.org key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        )
+        DemoButton(if (saved) "Saved" else "Save", Modifier.fillMaxWidth()) { ScoreSettings.save(ctx, s); saved = true }
+    }
+}
+
+/** Records real Uber, 99 and iFood notifications, so their wording can be matched. */
+@Composable
+private fun RideLogCard() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    var on by remember { mutableStateOf(RideLog.isOn(ctx)) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Record rides and orders", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+        Text(
+            "Saves what Uber, 99 and iFood post, on this phone only. It can include names and addresses, so check it before sharing.",
+            fontSize = 15.sp, color = c.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DemoButton(if (on) "Stop" else "Record", Modifier.weight(1f)) { on = !on; RideLog.setOn(ctx, on) }
+            DemoButton("Share", Modifier.weight(1f)) { RideLog.share(ctx) }
+            DemoButton("Delete", Modifier.weight(1f)) { RideLog.clear(ctx) }
+        }
     }
 }
 
@@ -198,6 +302,11 @@ private fun TryIsland(enabled: Boolean) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DemoButton("Timer", Modifier.weight(1f)) { IslandState.show(DemoEvents.timer()) }
                 DemoButton("Call", Modifier.weight(1f)) { IslandState.show(DemoEvents.call()) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoButton("Delivery", Modifier.weight(1f)) { IslandState.show(DemoEvents.trip()) }
+                DemoButton("Match", Modifier.weight(1f)) { IslandState.show(DemoEvents.match()) }
+                DemoButton("Earbuds", Modifier.weight(1f)) { IslandState.show(DemoEvents.earbuds()) }
             }
             DemoButton("Clear", Modifier.fillMaxWidth()) { IslandState.clearAll() }
         }

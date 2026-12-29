@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.rainisland.island.ChatLine
 import app.rainisland.island.EventKind
+import app.rainisland.island.Extra
 import app.rainisland.island.IslandEvent
 import app.rainisland.island.IslandState
 import app.rainisland.island.Shape
 import app.rainisland.island.motion.MotionTokens
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.delay
 
@@ -94,6 +97,15 @@ object IslandSize {
 
     /** Music, timers and calls. */
     val ExpandedHeightShort = 172.dp
+
+    /** Artwork, progress and three buttons. */
+    val MusicHeight = 208.dp
+
+    /** Rides, matches and devices. */
+    val InfoHeight = 136.dp
+
+    /** How far to swipe sideways before the next activity shows. */
+    val SwipeToSwitch = 36.dp
 
     /** Kept clear in the middle of the compact pill, where the camera hole is. */
     val CameraGap = 28.dp
@@ -120,6 +132,8 @@ private fun expandedHeight(e: IslandEvent?): Dp = when {
     e.chat.isNotEmpty() -> IslandSize.ChatHeight
     e.kind == EventKind.Message && e.primaryAction == null && e.secondaryAction == null -> IslandSize.NoticeHeight
     e.kind == EventKind.Message -> IslandSize.ExpandedHeight
+    e.kind == EventKind.Music && e.playback != null -> IslandSize.MusicHeight
+    e.kind == EventKind.Trip || e.extra != null -> IslandSize.InfoHeight
     else -> IslandSize.ExpandedHeightShort
 }
 
@@ -140,7 +154,7 @@ fun RainIsland() {
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
 
-    val current = ui.current
+    val current = if (ui.locked) ui.current?.redacted() else ui.current
     val expandedWidth = minOf(IslandSize.ExpandedMaxWidth, screenWidth - 24.dp)
     val openHeight = expandedHeight(current)
     val isOpen = ui.shape == Shape.Expanded && !ui.arriving
@@ -199,7 +213,7 @@ fun RainIsland() {
     LaunchedEffect(current?.key ?: current?.id, endsAt) {
         if (current != null && endsAt != null) {
             delay((endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0) + MotionTokens.EndedHoldMs)
-            IslandState.removeKind(current.kind)
+            IslandState.remove(current.slot)
         }
     }
 
@@ -215,6 +229,16 @@ fun RainIsland() {
                         if (!(open && latest.current?.chat?.isNotEmpty() == true)) IslandState.toggleExpanded()
                     },
                     onLongPress = { IslandState.dismiss() },
+                )
+            }
+            .pointerInput(Unit) {
+                var across = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { across = 0f },
+                    onDragEnd = {
+                        if (abs(across) > IslandSize.SwipeToSwitch.value) IslandState.cycle(if (across < 0) 1 else -1)
+                    },
+                    onHorizontalDrag = { change, dx -> across += dx / density; change.consume() },
                 )
             }
             .pointerInput(Unit) {
@@ -239,7 +263,12 @@ fun RainIsland() {
                 .size(width, height)
                 .clip(RoundedCornerShape(radius))
                 .background(IslandBlack)
-                .border(ring, Brand.MistDark, RoundedCornerShape(radius)),
+                .border(ring, Brand.MistDark, RoundedCornerShape(radius))
+                .then(
+                    if (current?.live == true && ui.shape != Shape.Rest) {
+                        Modifier.accentEdge(IslandStyle.accent(current.kind), RoundedCornerShape(radius))
+                    } else Modifier
+                ),
         ) {
             AnimatedContent(
                 targetState = (if (ui.arriving) null else ui.shape) to current,
@@ -254,7 +283,11 @@ fun RainIsland() {
                 when {
                     shape == null -> Arriving()
                     event == null || shape == Shape.Rest -> Box(Modifier.fillMaxSize())
-                    shape == Shape.Compact -> CompactContent(event)
+                    shape == Shape.Compact -> CompactContent(event, ui.waiting.firstOrNull())
+                    event.kind == EventKind.Music && event.playback != null -> MusicCard(event)
+                    event.kind == EventKind.Trip -> TripCard(event)
+                    event.extra is Extra.Match -> MatchCard(event, event.extra)
+                    event.extra is Extra.Device -> DeviceCard(event, event.extra)
                     event.chat.isNotEmpty() -> ChatContent(event, ui.replying)
                     else -> ExpandedContent(event, ui.replying)
                 }
@@ -272,7 +305,7 @@ private fun Arriving() {
 }
 
 @Composable
-private fun CompactContent(e: IslandEvent) {
+private fun CompactContent(e: IslandEvent, waiting: IslandEvent?) {
     // Two halves that read as one line, with the camera hole left clear between them.
     Row(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -284,18 +317,24 @@ private fun CompactContent(e: IslandEvent) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppDot(e, 30.dp)
-            if (e.live) LiveDot()
             Text(
                 e.label, color = Fog, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(IslandSize.CameraGap))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                detailText(e), color = Fog, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                detailText(e), color = if (e.live) IslandStyle.accent(e.kind) else Fog,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
+            // Something else is live too: swipe sideways to see it.
+            if (waiting != null) AppDot(waiting, 20.dp)
         }
     }
 }
@@ -511,7 +550,7 @@ private fun detailText(e: IslandEvent): String {
  * the app's icon as a small badge; otherwise the app icon, or a colored letter.
  */
 @Composable
-private fun AppDot(e: IslandEvent, size: Dp) {
+internal fun AppDot(e: IslandEvent, size: Dp) {
     val avatar = e.avatar
     val icon = e.icon
     if (avatar != null) {
@@ -546,12 +585,6 @@ private fun AppDot(e: IslandEvent, size: Dp) {
     ) {
         Text(e.glyph, color = Color.White, fontSize = (size.value * 0.45f).sp, fontWeight = FontWeight.SemiBold)
     }
-}
-
-/** Pink means "live" in the brand book: one small dot, never text. */
-@Composable
-private fun LiveDot() {
-    Box(Modifier.size(6.dp).clip(CircleShape).background(Brand.PinkDark))
 }
 
 @Composable

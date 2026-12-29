@@ -5,16 +5,22 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Dialog
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -23,6 +29,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import app.rainisland.island.EventKind
 import app.rainisland.island.IslandState
 import app.rainisland.island.motion.MotionTokens
 import app.rainisland.island.ui.IslandSize
@@ -30,8 +37,11 @@ import app.rainisland.island.ui.RainIsland
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -55,6 +65,9 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     private lateinit var windowManager: WindowManager
     private var dialog: Dialog? = null
     private var entrance: ValueAnimator? = null
+    private var watchingLock = false
+    private var scores: Job? = null
+    private val landscape = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // The window is only as big as the pill, so touches anywhere else go
@@ -83,6 +96,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     override fun onServiceConnected() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         IslandState.loadOffset(this)
+        landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         placeAtCamera()
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@IslandOverlayService)
@@ -99,6 +113,43 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         if (animate) travelTo(cameraY)
         followPositionNudges()
         followReplyField()
+        followLockScreen()
+        followOrientation()
+        RainTimer.restore(this)
+        if (scores == null) scores = ScoreWatcher(this, scope).start()
+    }
+
+    // ---- When to hide, and when to keep quiet ----
+
+    private val lockChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = checkLock()
+    }
+
+    private fun checkLock() =
+        IslandState.setLocked(getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+
+    /** While the phone is locked, messages show only that they arrived. */
+    private fun followLockScreen() {
+        if (watchingLock) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        ContextCompat.registerReceiver(this, lockChanges, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        watchingLock = true
+        checkLock()
+    }
+
+    /** Sideways is for videos and games, so only a call may show there. */
+    private fun followOrientation() {
+        scope.launch {
+            combine(landscape, IslandState.island) { sideways, ui -> sideways && ui.current?.kind != EventKind.Call }
+                .distinctUntilChanged()
+                .collect { hide ->
+                    dialog?.window?.decorView?.visibility = if (hide) View.GONE else View.VISIBLE
+                }
+        }
     }
 
     /**
@@ -197,6 +248,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     /** Rotation or a resolution change moves the camera, so line up again. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        landscape.value = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (dialog == null) return
         entrance?.cancel()
         placeAtCamera()
@@ -233,6 +285,7 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        if (watchingLock) unregisterReceiver(lockChanges)
         scope.cancel()
         removeIsland()
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED

@@ -4,8 +4,19 @@
     <!-- Lets the setup screen ask One UI not to put the island to sleep. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Lets the island show the name and battery of connected earbuds. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Used only to ask for football scores. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Rain Island's own timers: ring on time, and come back after a restart. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -45,6 +56,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/island_accessibility" />
         </service>
+
+        <receiver android:name=".service.TimerReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

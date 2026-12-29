@@ -413,3 +413,33 @@ You tried three variations in a prototype and picked **Spring morph**: one solid
 2. Tap **Message** in the island, send something, and watch it land on the right while the island stays open.
 3. Ask someone to send you a WhatsApp message, and reply from the island.
 4. Wait for a YouTube notification. It should show the channel picture and no buttons.
+
+## Phase 2, step 5 — More activities, and a new look
+
+### What was built
+
+- **Several activities at once.** Each ride, song, timer or match has its own slot. The most important shows, and a small icon on the right hints at the next one. Swipe sideways to switch.
+- **Hidden means hidden.** A song you swipe away stays away until music stops. Before, the next update brought it back.
+- **New cards.** Music has artwork, moving progress, and previous, pause and next. Rides, matches and devices have their own cards. Each kind has one accent color; the shell stays black.
+- **Uber, 99 and iFood.** `TripParser` reads the status, the arrival time and the progress, but only when the notification contains them.
+- **Quiet moments.** On the lock screen, messages don't show who wrote or what. In landscape, only calls show.
+- **Batteries, scores and timers.** Earbuds and charging show for a moment. One team's live match shows while it is played. Timers of 5 and 25 minutes survive a restart.
+
+### Files
+
+- `IslandState.kt`: slots, swiping, hiding, lock state
+- `ui/IslandStyle.kt`, `ui/IslandCards.kt`: colors and cards
+- `service/TripParser.kt`, `service/RideLog.kt`: rides and orders
+- `service/DeviceWatcher.kt`, `service/ScoreWatcher.kt`, `service/RainTimer.kt`
+
+### Why this approach
+
+- Rides are checked before the "silent" and "ongoing" filters, because those filters threw them away.
+- The score key is typed into the app. This repo publishes its APKs, so a key inside the build would be public.
+- The accessibility service already stays alive, so scores need no extra service.
+
+### Known limitations
+
+- The ride wording is a first guess. Record real notifications with the **Record rides and orders** card, then correct `TripParser`.
+- Earbuds show one percentage. Left, right and case need Moondrop's own protocol.
+- The earbud battery message is not a documented Android feature.

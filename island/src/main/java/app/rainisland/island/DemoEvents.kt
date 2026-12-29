@@ -34,7 +34,7 @@ object DemoEvents {
             title = title, text = "Sample artist",
             glyph = "♪", accent = 0xFF1DB954, live = true, key = "demo:music",
             primaryAction = "Pause", secondaryAction = "Next",
-            progress = progress,
+            playback = Playback((progress * 180_000).toLong(), 180_000, 1f, SystemClock.elapsedRealtime(), playing = true),
             onPrimary = { IslandState.removeKind(EventKind.Music) },
             onSecondary = { song++; IslandState.show(music()) },
         )
@@ -48,6 +48,29 @@ object DemoEvents {
         primaryAction = "Cancel",
         endsAt = SystemClock.elapsedRealtime() + 60_000L,
         onPrimary = { IslandState.removeKind(EventKind.Timer) },
+    )
+
+    fun trip(): IslandEvent = IslandEvent(
+        id = next++, kind = EventKind.Trip,
+        label = "On the way", detail = "12 min",
+        title = "On the way", text = "Sample delivery",
+        glyph = "D", accent = 0xFFFF9D42, live = true, key = "demo:trip", progress = 0.6f,
+    )
+
+    fun match(): IslandEvent = IslandEvent(
+        id = next++, kind = EventKind.Match,
+        label = "1 – 0", detail = "32'",
+        title = "Home 1 – 0 Away", text = "Sample match",
+        glyph = "1", accent = 0xFF5FD38A, live = true, key = "demo:match",
+        extra = Extra.Match("Home", "Away", 1, 0, "32'"),
+    )
+
+    fun earbuds(): IslandEvent = IslandEvent(
+        id = next++, kind = EventKind.Device,
+        label = "Earbuds", detail = "80%",
+        title = "Earbuds", text = "Sample device",
+        glyph = "E", accent = 0xFF74ADFF, live = false, key = "demo:device",
+        extra = Extra.Device(single = 80),
     )
 
     fun call(): IslandEvent = IslandEvent(

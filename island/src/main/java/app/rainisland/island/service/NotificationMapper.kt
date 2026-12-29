@@ -31,9 +31,6 @@ internal class NotificationMapper(private val ctx: Context) {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
         // Music is read from media sessions instead, which also gives play/pause.
         if (x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return null
-        // Silent and minimized notifications don't interrupt, so neither does the island.
-        if (ranking != null && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return null
-
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString()?.trim().orEmpty()
@@ -45,6 +42,22 @@ internal class NotificationMapper(private val ctx: Context) {
         val glyph = (title.ifEmpty { app }).take(1).uppercase()
         val open = { Senders.send(ctx, n.contentIntent); Unit }
         val actions = n.actions?.toList().orEmpty()
+
+        // Rides and deliveries. Checked before the "silent" and "ongoing" filters
+        // below, because these apps often update one quiet, ongoing notification.
+        TripParser.parse(
+            sbn.packageName, title, text,
+            progress = x.getInt(Notification.EXTRA_PROGRESS), max = x.getInt(Notification.EXTRA_PROGRESS_MAX),
+            ongoing = sbn.isOngoing,
+        )?.let { trip ->
+            return IslandEvent(
+                id = ids.incrementAndGet(), kind = EventKind.Trip,
+                label = trip.status.take(18), detail = trip.eta.orEmpty(),
+                title = trip.status, text = trip.text.ifEmpty { app },
+                glyph = glyph, accent = accent, live = true, icon = icon, key = sbn.key,
+                progress = trip.progress, onOpen = open,
+            )
+        }
 
         // Calls: the app's own answer and decline buttons.
         if (n.category == Notification.CATEGORY_CALL) {
@@ -81,6 +94,10 @@ internal class NotificationMapper(private val ctx: Context) {
                 onSecondary = second?.let { a -> { Senders.send(ctx, a.actionIntent); Unit } },
             )
         }
+
+        // Silent and minimized notifications don't interrupt, so neither does the
+        // island. Clock timers are often silent, so this check comes after them.
+        if (ranking != null && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return null
 
         // Other ongoing notifications (downloads, navigation, VPNs) aren't messages.
         if (sbn.isOngoing) return null

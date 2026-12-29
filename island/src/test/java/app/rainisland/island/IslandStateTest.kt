@@ -1,0 +1,61 @@
+package app.rainisland.island
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class IslandStateTest {
+    private var id = 1L
+    private fun live(kind: EventKind, key: String) =
+        IslandEvent(id++, kind, key, "", key, "", "x", 0, live = true, key = key)
+    private val shown get() = IslandState.island.value.current?.key
+    private val waiting get() = IslandState.island.value.waiting.map { it.key }
+
+    @Before fun reset() { IslandState.clearAll(); IslandState.setLocked(false) }
+
+    @Test fun `a ride beats music, whichever came first`() {
+        IslandState.show(live(EventKind.Trip, "ride"))
+        IslandState.show(live(EventKind.Music, "song"))
+        assertEquals("ride", shown)
+        assertEquals(listOf("song"), waiting)
+    }
+
+    @Test fun `two deliveries stay separate`() {
+        IslandState.show(live(EventKind.Trip, "uber"))
+        IslandState.show(live(EventKind.Trip, "ifood"))
+        IslandState.remove("uber")
+        assertEquals("ifood", shown)
+    }
+
+    @Test fun `swiping picks another, and updates don't undo it`() {
+        IslandState.show(live(EventKind.Trip, "ride"))
+        IslandState.show(live(EventKind.Music, "song"))
+        IslandState.cycle(1)
+        IslandState.show(live(EventKind.Trip, "ride"))
+        assertEquals("song", shown)
+    }
+
+    @Test fun `a hidden song stays hidden until music stops`() {
+        IslandState.show(live(EventKind.Music, "media:player"))
+        IslandState.dismiss()
+        IslandState.show(live(EventKind.Music, "media:player"))
+        assertNull(shown)
+        IslandState.removeKind(EventKind.Music)
+        IslandState.show(live(EventKind.Music, "media:player"))
+        assertEquals("media:player", shown)
+    }
+
+    @Test fun `the lock screen hides who wrote and what`() {
+        val m = live(EventKind.Message, "chat").copy(label = "Ana", title = "Ana", text = "secret").redacted()
+        assertEquals("New message", m.title)
+        assertEquals("", m.text)
+    }
+
+    @Test fun `song position moves only while playing`() {
+        val p = Playback(10_000, 60_000, 1f, measuredAt = 1_000, playing = true)
+        assertEquals(15_000, p.positionAt(6_000))
+        assertEquals(60_000, p.positionAt(900_000))
+        assertEquals(10_000, p.copy(playing = false).positionAt(6_000))
+    }
+}

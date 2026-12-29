@@ -21,9 +21,22 @@ enum class Shape { Rest, Compact, Expanded }
 
 /**
  * What kind of thing the island shows. The order is the priority for live
- * events: a call beats a timer, and a timer beats music.
+ * events: a call beats a ride, a ride beats a timer, and so on down to music.
  */
-enum class EventKind { Call, Timer, Music, Message }
+enum class EventKind { Call, Trip, Timer, Match, Music, Device, Message }
+
+/** Where a song is. The position is worked out on screen, so nothing has to poll. */
+data class Playback(val positionMs: Long, val durationMs: Long, val speed: Float, val measuredAt: Long, val playing: Boolean) {
+    fun positionAt(now: Long): Long =
+        (positionMs + if (playing) ((now - measuredAt) * speed).toLong() else 0L).coerceIn(0L, durationMs)
+}
+
+/** Data only some cards need. */
+sealed interface Extra {
+    data class Match(val home: String, val away: String, val homeGoals: Int, val awayGoals: Int, val clock: String) : Extra
+    /** Battery percentages. Null means the device doesn't report it, so the card leaves it out. */
+    data class Device(val single: Int? = null, val left: Int? = null, val right: Int? = null, val case: Int? = null) : Extra
+}
 
 /** One message in a conversation. [mine] is true for what you sent. */
 data class ChatLine(
@@ -76,7 +89,21 @@ data class IslandEvent(
     val onSecondary: (() -> Unit)? = null,
     /** Present when the app accepts a typed reply. Returns false if sending failed. */
     val onReply: ((String) -> Boolean)? = null,
-)
+    val onPrevious: (() -> Unit)? = null,
+    /** Album art. */
+    val art: Bitmap? = null,
+    val playback: Playback? = null,
+    val extra: Extra? = null,
+) {
+    /** Two events in the same slot are the same activity, so the newer one replaces the older. */
+    val slot: String get() = key ?: kind.name
+
+    /** What the lock screen may show: which app it is, but not who wrote or what. */
+    fun redacted(): IslandEvent = if (kind != EventKind.Message) this else copy(
+        label = "New message", detail = "", title = "New message", text = "", avatar = null,
+        chat = emptyList(), primaryAction = null, onReply = null,
+    )
+}
 
 data class IslandUi(
     val shape: Shape = Shape.Rest,
@@ -85,6 +112,9 @@ data class IslandUi(
     val arriving: Boolean = false,
     /** True while the reply field is open, so the window can take the keyboard. */
     val replying: Boolean = false,
+    /** Other live events, most important first. The compact pill hints at the first one. */
+    val waiting: List<IslandEvent> = emptyList(),
+    val locked: Boolean = false,
 )
 
 /** Shared state between the services, the island and the app's screens. */
@@ -119,18 +149,51 @@ object IslandState {
     fun setOverlayConnected(on: Boolean) = _status.update { it.copy(overlayConnected = on) }
     fun noteSeen(n: SeenNotification) = _status.update { it.copy(lastSeen = n) }
 
+    fun setLocked(on: Boolean) = _island.update {
+        it.copy(locked = on, replying = false, shape = if (on && it.shape == Shape.Expanded) Shape.Compact else it.shape)
+    }
+
     fun setArriving(on: Boolean) = _island.update { it.copy(arriving = on) }
 
     // ---- What the island shows ----
     //
     // A message is "transient": it shows for a few seconds, then gives the pill
     // back to whatever is live. Live events (call, timer, music) are kept one
-    // per kind, and the most important one shows: call, then timer, then music.
+    // per slot, so two deliveries can run together. The most important one shows
+    // (see EventKind) unless you swiped sideways to another one.
 
     private var transient: IslandEvent? = null
-    private val live = sortedMapOf<EventKind, IslandEvent>()
+    private val live = LinkedHashMap<String, IslandEvent>()
 
-    private fun topLive(): IslandEvent? = live.values.firstOrNull()
+    /** The live event you swiped to. A new activity clears it. */
+    private var picked: String? = null
+
+    /** Live events you hid. They stay hidden through updates, until they end. */
+    private val hidden = HashSet<String>()
+
+    private fun ranked(): List<IslandEvent> = live.values.sortedWith(
+        compareByDescending<IslandEvent> { it.slot == picked }.thenBy { it.kind.ordinal },
+    )
+
+    private fun topLive(): IslandEvent? = ranked().firstOrNull()
+
+    private fun waitingBehind(shown: IslandEvent?): List<IslandEvent> = ranked().filter { it.slot != shown?.slot }
+
+    /** Swipe sideways: show the next live event. */
+    fun cycle(step: Int) = synchronized(this) {
+        val order = live.values.sortedBy { it.kind.ordinal }
+        if (order.isEmpty()) return@synchronized
+        val at = order.indexOfFirst { it.slot == _island.value.current?.slot }
+        val next = if (at < 0) order.first() else order[(at + step).mod(order.size)]
+        transient = null
+        picked = next.slot
+        _island.update {
+            it.copy(
+                shape = if (it.shape == Shape.Rest) Shape.Compact else it.shape,
+                current = next, waiting = waitingBehind(next), replying = false,
+            )
+        }
+    }
 
     // Chat history per conversation (notification key). Apps often send only
     // the newest few messages, so the island remembers what it has already seen.
@@ -168,10 +231,17 @@ object IslandState {
             _island.value.shape == Shape.Expanded
         // Live events update often (a song's progress, a call connecting); those
         // updates keep the pill's shape. A new message always pops it open.
-        val isUpdate = event.live && previous != null && previous.kind == event.kind
-        if (event.live) live[event.kind] = event else transient = event
+        if (event.live && event.slot in hidden) return@synchronized
+        val isUpdate = event.live && event.slot in live
+        if (event.live) {
+            if (!isUpdate) picked = null
+            live[event.slot] = event
+        } else {
+            transient = event
+        }
         val shown = transient ?: topLive()
-        _island.update { ui ->
+        _island.update { old ->
+            val ui = old.copy(waiting = waitingBehind(shown))
             when {
                 // A live update while a message is showing: keep showing the message.
                 shown !== event -> ui
@@ -186,16 +256,24 @@ object IslandState {
     fun remove(key: String) = synchronized(this) {
         // Chat apps often clear their notification once you reply. If that
         // conversation is open in the island, keep it open so you can go on.
+        hidden.remove(key)
         val ui = _island.value
         if (ui.shape == Shape.Expanded && ui.current?.key == key && ui.current?.chat?.isNotEmpty() == true) return@synchronized
         chats.remove(key)
         if (transient?.key == key) transient = null
-        live.entries.removeAll { it.value.key == key }
+        live.remove(key)
         refresh()
     }
 
+    /** The notification is still there, but it no longer describes something live. */
+    fun endLive(key: String) = synchronized(this) {
+        hidden.remove(key)
+        if (live.remove(key) != null) refresh()
+    }
+
     fun removeKind(kind: EventKind) = synchronized(this) {
-        live.remove(kind)
+        hidden.removeAll { slot -> kind == EventKind.Music && slot.startsWith("media:") }
+        live.entries.removeAll { it.value.kind == kind }
         if (transient?.kind == kind) transient = null
         refresh()
     }
@@ -233,7 +311,11 @@ object IslandState {
         val next = topLive()
         if (next != null) {
             transient = null
-            _island.update { it.copy(shape = Shape.Compact, current = next) }
+            _island.update { it.copy(shape = Shape.Compact, current = next, waiting = waitingBehind(next)) }
+        } else if (ui.current.kind == EventKind.Device) {
+            // "Connected, 80%" is old news after a few seconds, so nothing is kept.
+            transient = null
+            refresh()
         } else {
             _island.update { it.copy(shape = Shape.Rest) }
         }
@@ -242,19 +324,26 @@ object IslandState {
     /** Long-press: hide what's showing (the notification itself stays in the shade). */
     fun dismiss() = synchronized(this) {
         val current = _island.value.current ?: return@synchronized
-        if (current === transient) transient = null else live.remove(current.kind)
+        if (current === transient) {
+            transient = null
+        } else {
+            live.remove(current.slot)
+            hidden += current.slot
+        }
         refresh()
     }
 
     fun clearAll() = synchronized(this) {
         transient = null
         live.clear()
+        hidden.clear()
         refresh()
     }
 
     private fun refresh() {
         val next = transient ?: topLive()
-        _island.update { ui ->
+        _island.update { old ->
+            val ui = old.copy(waiting = waitingBehind(next))
             when {
                 next == null -> ui.copy(shape = Shape.Rest, current = null, replying = false)
                 next === ui.current -> ui
