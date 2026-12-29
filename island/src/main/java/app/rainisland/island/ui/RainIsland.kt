@@ -2,6 +2,21 @@ package app.rainisland.island.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -59,6 +74,9 @@ object IslandSize {
 
     /** Invisible margin around the pill that still counts as a tap on it. */
     val TouchMargin = 12.dp
+
+    /** How far a swipe up has to travel to dismiss. */
+    val SwipeToDismiss = 24.dp
 }
 
 private val Fog = Brand.Fog
@@ -99,13 +117,31 @@ fun RainIsland() {
             IslandState.settle(current.id)
         }
     }
+    // A timer leaves a moment after it reaches zero, unless its app removes it first.
+    val endsAt = current?.endsAt
+    LaunchedEffect(current?.key ?: current?.id, endsAt) {
+        if (current != null && endsAt != null) {
+            delay((endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0) + MotionTokens.EndedHoldMs)
+            IslandState.removeKind(current.kind)
+        }
+    }
 
+    val swipeDismiss = with(LocalDensity.current) { IslandSize.SwipeToDismiss.toPx() }
     Box(
         Modifier
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { IslandState.toggleExpanded() },
                     onLongPress = { IslandState.dismiss() },
+                )
+            }
+            // Swipe up on the pill to hide what it shows.
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (dragged < -swipeDismiss) IslandState.dismiss() },
+                    onVerticalDrag = { change, dy -> dragged += dy; change.consume() },
                 )
             }
             .padding(IslandSize.TouchMargin),
@@ -123,14 +159,15 @@ fun RainIsland() {
                     fadeIn(tween(MotionTokens.ContentFadeMs, MotionTokens.ContentDelayMs, MotionTokens.Out)) togetherWith
                         fadeOut(tween(MotionTokens.ContentDelayMs))
                 },
-                contentKey = { (shape, event) -> shape to event?.id },
+                // Updates to the same notification or song keep the content in place.
+                contentKey = { (shape, event) -> shape to (event?.key ?: event?.id) },
                 label = "content",
             ) { (shape, event) ->
                 when {
                     shape == null -> Arriving()
                     event == null || shape == Shape.Rest -> Box(Modifier.fillMaxSize())
                     shape == Shape.Compact -> CompactContent(event)
-                    else -> ExpandedContent(event)
+                    else -> ExpandedContent(event, ui.replying)
                 }
             }
         }
@@ -162,25 +199,104 @@ private fun CompactContent(e: IslandEvent) {
 }
 
 @Composable
-private fun ExpandedContent(e: IslandEvent) {
+private fun ExpandedContent(e: IslandEvent, replying: Boolean) {
     Column(
         Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Tapping the title area opens the app, like tapping the notification.
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(enabled = e.onOpen != null) {
+                    e.onOpen?.invoke()
+                    IslandState.collapse()
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             AppDot(e, 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(e.title, color = Fog, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(e.text, color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(e.text, color = Muted, fontSize = 14.sp, maxLines = if (replying) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
             if (e.endsAt != null) Text(detailText(e), color = Fog, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         }
         e.progress?.let { ProgressBar(it) }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionPill(e.secondaryAction, primary = false, Modifier.weight(1f))
-            ActionPill(e.primaryAction, primary = true, Modifier.weight(1f))
+        if (replying && e.onReply != null) {
+            ReplyRow(e.onReply)
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                e.secondaryAction?.let { label ->
+                    ActionPill(label, primary = false, Modifier.weight(1f)) {
+                        e.onSecondary?.invoke()
+                        IslandState.collapse()
+                    }
+                }
+                e.primaryAction?.let { label ->
+                    ActionPill(label, primary = true, Modifier.weight(1f)) {
+                        if (e.onReply != null) {
+                            IslandState.setReplying(true)
+                        } else {
+                            e.onPrimary?.invoke()
+                            IslandState.collapse()
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+/** A one-line reply field. The window takes the keyboard only while this is open. */
+@Composable
+private fun ReplyRow(onReply: (String) -> Boolean) {
+    var text by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(MotionTokens.ShapeChangeMs.toLong())
+        focus.requestFocus()
+    }
+    val send = {
+        if (text.isNotBlank()) {
+            if (onReply(text.trim())) {
+                IslandState.dismiss()
+            } else {
+                failed = true
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(CircleShape)
+                .background(Brand.SurfaceDark)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (text.isEmpty()) {
+                Text(if (failed) "Couldn't send. Try again" else "Reply", color = Muted, fontSize = 15.sp)
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it; failed = false },
+                singleLine = true,
+                textStyle = TextStyle(color = Fog, fontSize = 15.sp),
+                cursorBrush = SolidColor(Brand.RainlightDark),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+        ActionPill("Send", primary = true, Modifier.width(88.dp)) { send() }
     }
 }
 
@@ -201,6 +317,12 @@ private fun detailText(e: IslandEvent): String {
 
 @Composable
 private fun AppDot(e: IslandEvent, size: Dp) {
+    val icon = e.icon
+    if (icon != null) {
+        val image = remember(icon) { icon.asImageBitmap() }
+        Image(image, contentDescription = null, modifier = Modifier.size(size).clip(CircleShape))
+        return
+    }
     Box(
         Modifier.size(size).clip(CircleShape).background(Color(e.accent)),
         contentAlignment = Alignment.Center,
@@ -222,14 +344,15 @@ private fun ProgressBar(fraction: Float) {
     }
 }
 
-/** Buttons are 48 dp tall. Rainlight marks the main action. Step 3 makes them do something. */
+/** Buttons are 48 dp tall. Rainlight marks the main action. */
 @Composable
-private fun ActionPill(label: String, primary: Boolean, modifier: Modifier) {
+private fun ActionPill(label: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .height(48.dp)
             .clip(CircleShape)
-            .background(if (primary) Brand.RainlightDark else Brand.SurfaceDark),
+            .background(if (primary) Brand.RainlightDark else Brand.SurfaceDark)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -237,6 +360,8 @@ private fun ActionPill(label: String, primary: Boolean, modifier: Modifier) {
             color = if (primary) Brand.Midnight else Fog,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
