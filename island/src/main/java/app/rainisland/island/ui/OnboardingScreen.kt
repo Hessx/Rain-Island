@@ -199,7 +199,7 @@ private fun TryIsland(enabled: Boolean) {
                 DemoButton("Timer", Modifier.weight(1f)) { IslandState.show(DemoEvents.timer()) }
                 DemoButton("Call", Modifier.weight(1f)) { IslandState.show(DemoEvents.call()) }
             }
-            DemoButton("Clear", Modifier.fillMaxWidth()) { IslandState.dismiss() }
+            DemoButton("Clear", Modifier.fillMaxWidth()) { IslandState.clearAll() }
         }
     }
 }

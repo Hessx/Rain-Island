@@ -35,6 +35,9 @@ object MotionTokens {
     /** ease.expo (expo.out): fast start, long settle. Used for the entrance. */
     val Expo = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)
 
+    /** A timer stays on screen this long after it reaches zero, so you see it end. */
+    const val EndedHoldMs = 3_000L
+
     /** ease.settle, back.out(1.1): weight, barely any overshoot. Used for shape changes. */
     val Settle = CubicBezierEasing(0.34f, 1.18f, 0.64f, 1f)
 

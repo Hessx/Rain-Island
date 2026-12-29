@@ -1,35 +1,43 @@
 package app.rainisland.island.service
 
-import android.app.Notification
-import android.content.pm.PackageManager
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import app.rainisland.island.IslandState
 import app.rainisland.island.SeenNotification
 
+/**
+ * Reads notifications and media sessions and hands them to the island.
+ * Android calls this when something changes, so it does no work in between.
+ */
 class RainNotificationListener : NotificationListenerService() {
 
+    private lateinit var mapper: NotificationMapper
+    private var media: MediaWatcher? = null
+
     override fun onListenerConnected() {
+        mapper = NotificationMapper(this)
         IslandState.setListenerConnected(true)
+        media = MediaWatcher(this, ComponentName(this, RainNotificationListener::class.java), mapper).also {
+            runCatching { it.start() }
+        }
     }
 
     override fun onListenerDisconnected() {
+        media?.stop()
+        media = null
         IslandState.setListenerConnected(false)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName == packageName) return
-        val n = sbn.notification
-        // Group summaries repeat their children; skip them.
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        IslandState.noteSeen(SeenNotification(app = appLabel(sbn.packageName), title = title))
-        // Step 3: turn this into an IslandEvent and push it to the island.
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        if (!::mapper.isInitialized) return
+        val ranking = rankingMap?.let { map -> Ranking().takeIf { map.getRanking(sbn.key, it) } }
+        val event = mapper.map(sbn, ranking) ?: return
+        IslandState.noteSeen(SeenNotification(app = mapper.appLabel(sbn.packageName), title = event.title))
+        IslandState.show(event)
     }
 
-    private fun appLabel(pkg: String): String = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    } catch (e: PackageManager.NameNotFoundException) {
-        pkg
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        IslandState.remove(sbn.key)
     }
 }

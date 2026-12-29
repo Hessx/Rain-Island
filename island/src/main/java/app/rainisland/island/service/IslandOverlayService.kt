@@ -29,7 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -93,6 +95,30 @@ class IslandOverlayService : AccessibilityService(), LifecycleOwner, SavedStateR
         IslandState.setOverlayConnected(true)
         if (animate) travelTo(cameraY)
         followPositionNudges()
+        followReplyField()
+    }
+
+    /**
+     * The window normally never takes focus, so the app underneath keeps the
+     * keyboard. While the reply field is open, the island takes it instead.
+     */
+    private fun followReplyField() {
+        scope.launch {
+            IslandState.island.map { it.replying }.distinctUntilChanged().drop(1).collect { replying ->
+                val view = islandView ?: return@collect
+                params.flags = if (replying) {
+                    params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                } else {
+                    params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                }
+                params.softInputMode = if (replying) {
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                } else {
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                }
+                windowManager.updateViewLayout(view, params)
+            }
+        }
     }
 
     /** Move the pill as soon as the up/down nudge in the app changes. */

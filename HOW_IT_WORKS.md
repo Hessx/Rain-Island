@@ -249,3 +249,62 @@ On the S26 Ultra the first build sat the pill about 10 dp below the camera. Two 
 ### Try it on your phone
 
 Install the new APK and turn the overlay off and on. Send a sample Timer so the pill is easy to see. If the camera isn't in its middle, use Higher or Lower until it is, and tell Claude the final number, so the default can be corrected for everyone.
+
+## Phase 2, step 3 — Real notifications, music, and buttons that work
+
+### What was built
+
+- **Messages.** When an app posts a notification, the pill opens with the app's icon, the sender and the app name, then settles after 4 seconds. Tap it to read the whole message. Tap the title area to open the app. **Reply** opens a text field in the island, and **Send** sends the reply the way the notification shade does. The second button is the app's own first action, such as *Marcar como lida*.
+- **Calls.** Calling apps' notifications become a live call with the app's own Answer and Decline buttons.
+- **Timers.** Countdown notifications, like the Clock app's timer, show a live countdown. A timer leaves 3 seconds after it reaches zero, or as soon as its app removes it.
+- **Music.** Whatever is playing (Spotify, YouTube Music, podcasts) shows as "Playing", with the title, artist, progress, **Pause** and **Next**. It leaves when playback pauses or stops.
+- **Getting rid of things.** Swipe up on the pill, or long-press it, to hide what it shows. The notification itself stays in the shade. The samples in Try the island now have working buttons too.
+
+### Which one shows when several are going
+
+A new message shows first, for 4 seconds. After that, the most important live event takes the pill back: a call, then a timer, then music. Each kind keeps only its latest event. A song's progress or a call connecting updates the pill without making it jump.
+
+### How it works
+
+- `RainNotificationListener` passes each notification to `NotificationMapper`, which decides what it is: a call (`CATEGORY_CALL`), a timer (a countdown chronometer), skipped, or a message. It skips:
+  - this app's own notifications and group summaries, which repeat their children
+  - media notifications, which are read from media sessions instead
+  - silent or minimized notifications
+  - other ongoing ones, such as downloads, navigation and VPNs
+- Actions are plain functions on `IslandEvent`. The island calls `onOpen`, `onPrimary`, `onSecondary` or `onReply` without knowing where they come from. For notifications they send the app's PendingIntents through `Senders`, which fills in the reply text the same way the notification shade does.
+- `MediaWatcher` listens to the phone's media sessions. Android only allows that while the app has notification access, which is why it lives in the listener.
+- `IslandState` keeps one message and one live event per kind, and picks what to show.
+- While the reply field is open, the island's window becomes focusable so the keyboard can open. When the field closes, the window gives focus back.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/service/NotificationMapper.kt`: what each notification becomes
+- `island/src/main/java/app/rainisland/island/service/MediaWatcher.kt`: what is playing
+- `island/src/main/java/app/rainisland/island/service/Senders.kt`: open, action buttons, reply
+- `island/src/main/java/app/rainisland/island/service/RainNotificationListener.kt`: hands both to the island
+- `island/src/main/java/app/rainisland/island/IslandState.kt`: priorities, update and remove rules
+- `island/src/main/java/app/rainisland/island/ui/RainIsland.kt`: working buttons, reply field, app icons, swipe up, timer end
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`: lets the window take the keyboard while replying
+- `island/src/main/java/app/rainisland/island/DemoEvents.kt`: samples with working buttons
+
+### Why this approach
+
+- **Media sessions instead of the media notification.** A session gives the real play state, title and controls. The notification is only a picture of them.
+- **The app's own buttons.** Rain Island doesn't guess what Answer or Mark as read should do. It presses the same button the app put in the notification.
+- **Messages yield to live events.** A song shouldn't hide a message, but a message shouldn't cover your timer for longer than it takes to read.
+
+### Known limitations
+
+- One UI also shows its own pop-up for each message, just under the island. To show messages only in the island, set **Configurações → Notificações → Estilo de notificação pop-up** to **Breve**, or turn pop-ups off for chatty apps.
+- The music progress bar updates when the song changes or pauses, not every second.
+- Music shows only while playing, so a paused song leaves the island.
+- Opening an app from the island depends on Android allowing it from an overlay. If a tap does nothing, tell Claude which app it was.
+
+### Try it on your phone
+
+1. Install the new APK and turn the overlay off and on. Make sure card 2, Notification access, says Done.
+2. Ask someone to send you a WhatsApp message. The pill opens with the WhatsApp icon and the sender's name.
+3. Tap the pill, then **Reply**. Type something and tap **Send**. It should arrive in the chat.
+4. Play a song in Spotify. The pill shows "Playing". Expand it and try **Pause** and **Next**.
+5. Start a 1-minute timer in the Clock app and watch it count down in the pill.
+6. Swipe up on the pill to dismiss whatever it shows.

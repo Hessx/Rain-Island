@@ -1,6 +1,7 @@
 package app.rainisland.island
 
 import android.content.Context
+import android.graphics.Bitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,11 +19,16 @@ data class IslandStatus(
 /** The three sizes of the pill. */
 enum class Shape { Rest, Compact, Expanded }
 
-enum class EventKind { Message, Music, Timer, Call }
+/**
+ * What kind of thing the island shows. The order is the priority for live
+ * events: a call beats a timer, and a timer beats music.
+ */
+enum class EventKind { Call, Timer, Music, Message }
 
 /**
- * One thing the island can show. Step 3 builds these from real notifications
- * and media sessions; for now the demo buttons in the app create them.
+ * One thing the island can show, built from a notification, a media session,
+ * or a demo button. The actions are plain functions, so the island doesn't need
+ * to know whether they send a PendingIntent or press play.
  */
 data class IslandEvent(
     val id: Long,
@@ -33,18 +39,27 @@ data class IslandEvent(
     val detail: String,
     val title: String,
     val text: String,
-    /** Letter or symbol drawn on the app's colored dot. */
+    /** Letter or symbol drawn on the colored dot when there is no app icon. */
     val glyph: String,
     /** The app's own color, as ARGB. */
     val accent: Long,
     /** Live events (music, timers, calls) stay in the compact pill until they end. */
     val live: Boolean,
-    val primaryAction: String,
-    val secondaryAction: String,
+    val primaryAction: String? = null,
+    val secondaryAction: String? = null,
     /** For timers: when it ends, in elapsed-realtime milliseconds. */
     val endsAt: Long? = null,
     /** For media: how far along, from 0 to 1. */
     val progress: Float? = null,
+    /** The app's own icon, when the event comes from a real app. */
+    val icon: Bitmap? = null,
+    /** Notification key, so the event leaves when the notification does. */
+    val key: String? = null,
+    val onOpen: (() -> Unit)? = null,
+    val onPrimary: (() -> Unit)? = null,
+    val onSecondary: (() -> Unit)? = null,
+    /** Present when the app accepts a typed reply. Returns false if sending failed. */
+    val onReply: ((String) -> Boolean)? = null,
 )
 
 data class IslandUi(
@@ -52,6 +67,8 @@ data class IslandUi(
     val current: IslandEvent? = null,
     /** True while the pill travels from the middle of the screen onto the camera. */
     val arriving: Boolean = false,
+    /** True while the reply field is open, so the window can take the keyboard. */
+    val replying: Boolean = false,
 )
 
 /** Shared state between the services, the island and the app's screens. */
@@ -88,23 +105,103 @@ object IslandState {
 
     fun setArriving(on: Boolean) = _island.update { it.copy(arriving = on) }
 
-    /** A new event arrives: the pill grows to its compact shape. */
-    fun show(event: IslandEvent) = _island.update { it.copy(shape = Shape.Compact, current = event) }
+    // ---- What the island shows ----
+    //
+    // A message is "transient": it shows for a few seconds, then gives the pill
+    // back to whatever is live. Live events (call, timer, music) are kept one
+    // per kind, and the most important one shows: call, then timer, then music.
+
+    private var transient: IslandEvent? = null
+    private val live = sortedMapOf<EventKind, IslandEvent>()
+
+    private fun topLive(): IslandEvent? = live.values.firstOrNull()
+
+    /** A new or updated event. New events open the compact pill; updates keep the shape. */
+    fun show(event: IslandEvent) = synchronized(this) {
+        val previous = _island.value.current
+        // Live events update often (a song's progress, a call connecting); those
+        // updates keep the pill's shape. A new message always pops it open.
+        val isUpdate = event.live && previous != null && previous.kind == event.kind
+        if (event.live) live[event.kind] = event else transient = event
+        val shown = transient ?: topLive()
+        _island.update { ui ->
+            when {
+                // A live update while a message is showing: keep showing the message.
+                shown !== event -> ui
+                isUpdate -> ui.copy(current = event)
+                else -> ui.copy(shape = Shape.Compact, current = event, replying = false)
+            }
+        }
+    }
+
+    /** The event's source ended (notification removed, music stopped, call over). */
+    fun remove(key: String) = synchronized(this) {
+        if (transient?.key == key) transient = null
+        live.entries.removeAll { it.value.key == key }
+        refresh()
+    }
+
+    fun removeKind(kind: EventKind) = synchronized(this) {
+        live.remove(kind)
+        if (transient?.kind == kind) transient = null
+        refresh()
+    }
 
     /** Tap on the pill. */
     fun toggleExpanded() = _island.update { ui ->
         when {
             ui.current == null -> ui
-            ui.shape == Shape.Expanded -> ui.copy(shape = if (ui.current.live) Shape.Compact else Shape.Rest)
+            ui.shape == Shape.Expanded -> ui.copy(
+                shape = if (ui.current.live) Shape.Compact else Shape.Rest,
+                replying = false,
+            )
             else -> ui.copy(shape = Shape.Expanded)
         }
     }
 
-    /** A non-live event has been on screen long enough: shrink back, but keep it for a tap. */
-    fun settle(eventId: Long) = _island.update { ui ->
-        if (ui.current?.id == eventId && ui.shape == Shape.Compact) ui.copy(shape = Shape.Rest) else ui
+    fun collapse() = _island.update { ui ->
+        ui.copy(shape = if (ui.current?.live == true) Shape.Compact else Shape.Rest, replying = false)
     }
 
-    /** Long-press, or the event ended. */
-    fun dismiss() = _island.update { it.copy(shape = Shape.Rest, current = null) }
+    fun setReplying(on: Boolean) = _island.update { it.copy(replying = on) }
+
+    /**
+     * A message has been on screen long enough. If something live is waiting,
+     * show that again; otherwise shrink to rest and keep the message one tap away.
+     */
+    fun settle(eventId: Long) = synchronized(this) {
+        val ui = _island.value
+        if (ui.current?.id != eventId || ui.shape != Shape.Compact) return@synchronized
+        val next = topLive()
+        if (next != null) {
+            transient = null
+            _island.update { it.copy(shape = Shape.Compact, current = next) }
+        } else {
+            _island.update { it.copy(shape = Shape.Rest) }
+        }
+    }
+
+    /** Long-press: hide what's showing (the notification itself stays in the shade). */
+    fun dismiss() = synchronized(this) {
+        val current = _island.value.current ?: return@synchronized
+        if (current === transient) transient = null else live.remove(current.kind)
+        refresh()
+    }
+
+    fun clearAll() = synchronized(this) {
+        transient = null
+        live.clear()
+        refresh()
+    }
+
+    private fun refresh() {
+        val next = transient ?: topLive()
+        _island.update { ui ->
+            when {
+                next == null -> ui.copy(shape = Shape.Rest, current = null, replying = false)
+                next === ui.current -> ui
+                else -> ui.copy(shape = if (next.live) Shape.Compact else Shape.Rest, current = next, replying = false)
+            }
+        }
+    }
 }
