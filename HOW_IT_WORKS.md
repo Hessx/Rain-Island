@@ -230,3 +230,22 @@ The pill only shows sample content in this step. The setup screen has a **Try th
 1. Install the new APK, then turn the Rain Island overlay off and on in **Acessibilidade → Aplicativos instalados**.
 2. Go to the home screen. The pill should appear mid-screen and travel up onto the camera in under a second.
 3. Open Rain Island. Card 3 should say "Done". If it says the overlay isn't running, that is the bug to report.
+
+## Phase 2, step 2c — Lining the pill up with the camera
+
+### What changed
+
+On the S26 Ultra the first build sat the pill about 10 dp below the camera. Two fixes:
+
+- **A better camera center.** The service used the middle of the cutout rectangle that Android reports. One UI reports a rectangle taller than the hole itself. Since the camera is round, its width is its diameter, so the center is now the rectangle's top edge plus half its width.
+- **A nudge in the app.** Once the overlay is running, a **Line up with the camera** card has Higher, Lower and Reset buttons. Each tap moves the pill 2 dp, up to 24 dp either way. The pill moves while you tap, and the setting is saved on the phone.
+
+### Files
+
+- `island/src/main/java/app/rainisland/island/service/IslandOverlayService.kt`: new camera center, follows the nudge
+- `island/src/main/java/app/rainisland/island/IslandState.kt`: `offsetDp`, saved in the app's private preferences
+- `island/src/main/java/app/rainisland/island/ui/OnboardingScreen.kt`: the nudge card
+
+### Try it on your phone
+
+Install the new APK and turn the overlay off and on. Send a sample Timer so the pill is easy to see. If the camera isn't in its middle, use Higher or Lower until it is, and tell Claude the final number, so the default can be corrected for everyone.
